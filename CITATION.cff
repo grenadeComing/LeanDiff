@@ -1,12 +1,10 @@
 cff-version: 1.2.0
-message: "If you use lean-stat-diff in your research, please cite it using this metadata (update author and repository URL fields before final publication)."
+message: "If you use lean-stat-diff in your research, please cite it using this metadata."
 title: "lean-stat-diff"
 type: software
 version: "frozen-v1"
 license: Apache-2.0
 authors:
-  - family-names: "TBD"
-    given-names: "Authors"
-    affiliation: "TBD"
-repository-code: "https://github.com/OWNER/lean-stat-diff"
+  - name: "grenadeComing"
+repository-code: "https://github.com/grenadeComing/lean-stat-diff"
 date-released: "2026-11-27"

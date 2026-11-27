@@ -19,7 +19,7 @@ Unlike binary equivalence checkers that only emit pass/fail verdicts, `lean-stat
 Install [`elan`](https://github.com/leanprover/elan) (Lean toolchain manager), then clone and build:
 
 ```bash
-git clone <YOUR_REPO_URL> lean-stat-diff
+git clone https://github.com/grenadeComing/lean-stat-diff.git
 cd lean-stat-diff
 
 # Fetch precompiled Mathlib v4.36.0 oleans (avoids building Mathlib from scratch)
@@ -42,6 +42,18 @@ Compare or sanity-check statements directly via the wrapper script `./stat-diff`
   "∀ {R : Type*} [CommRing R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
 
 ./stat-diff sanity "∀ (n : ℕ), n < n"
+```
+
+Example output from `./stat-diff compare`:
+
+```text
+Verdict     : LEFT_TRUE_RIGHT_FALSE (via truth-divergence)
+Sanity S₁   : truth=proved_true(env_forward_saturate), vacuous=false, redundantHyp=false
+Sanity S₂   : truth=refuted_false(R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)), vacuous=false, redundantHyp=false
+CertKind    : truth_divergence
+CertStatus  : Lean.Environment.addDeclCore sync kernel + 3-axiom whitelist verified
+OverallRel  : INEQUIVALENT (A→B=DISPROVED, B→A=PROVED_TRIVIALLY)
+Witnesses   : ¬S₂: R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)
 ```
 
 Run batch evaluation on the bundled synthetic demo (`examples/demo.jsonl`) and summarize:
@@ -198,10 +210,7 @@ Across the `320` unique `OK` problems (`317` linked in `ProofNet-Verified` tripl
 
 ### 5. `FormalRx-Test` Benchmark
 
-| Method | Aligned (`OK`) | Misaligned (`OK`) | Precision / Recall / Detection Rate |
-|---|---|---|---|
-| `lean-stat-diff` (`frozen-v1`) | TBD | TBD | TBD |
-| Baselines | TBD | TBD | TBD |
+Evaluation on `LARK-Lab/FormalRx-Test` is planned for a future update.
 
 ---
 
