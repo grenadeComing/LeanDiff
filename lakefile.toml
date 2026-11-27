@@ -1,0 +1,22 @@
+name = "lean-stat-diff"
+version = "2.0.0"
+defaultTargets = ["LeanStatDiff", "stat-diff"]
+testDriver = "«stat-diff-test»"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "LeanStatDiff"
+
+[[lean_exe]]
+name = "stat-diff"
+root = "Main"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "stat-diff-test"
+root = "Test"
+supportInterpreter = true
