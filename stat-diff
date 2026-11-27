@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN="$ROOT/.lake/build/bin/stat-diff"
+
+if [ ! -x "$BIN" ]; then
+  echo "Error: $BIN not found or not executable." >&2
+  echo "Build first from the repository root:" >&2
+  echo "  lake exe cache get && lake build stat-diff" >&2
+  exit 1
+fi
+
+exec lake env "$BIN" "$@"

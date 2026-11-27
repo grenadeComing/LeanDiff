@@ -1,0 +1,10 @@
+.lake/
+*.olean
+*.ilean
+*.c
+*.o
+__pycache__/
+*.pyc
+.DS_Store
+downloaded_benchmarks/
+demo_results*.jsonl
