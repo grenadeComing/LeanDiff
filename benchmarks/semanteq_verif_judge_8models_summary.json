@@ -1,0 +1,3024 @@
+{
+  "subset_sizes": {
+    "all_226": 226,
+    "ok_210": 210,
+    "imo_putnam_141": 141,
+    "erdos_85": 85,
+    "ld_gated_67": 67,
+    "ld_decisive_43": 43,
+    "decisive_union": 44,
+    "refsep_18": 18
+  },
+  "baseline_counts": {
+    "beq_21": 21,
+    "sem_23": 23,
+    "sem_all_47": 47
+  },
+  "ld_breakdown": {
+    "equiv_25": 25,
+    "ref_vac_7": 7,
+    "sep_dom_11": 11,
+    "bare_oneway_24": 24
+  },
+  "models": {
+    "gemma3_4b": {
+      "label": "Gemma 3 4B",
+      "ci95": [
+        0.8818,
+        7.7519
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 59.7345,
+            "sd": 1.1707
+          },
+          "ld": {
+            "mean": 63.8643,
+            "sd": 1.8422
+          },
+          "gain_ld": {
+            "mean": 4.1298,
+            "sd": 0.6759
+          },
+          "acc_full": {
+            "mean": 58.5546,
+            "sd": 1.2773
+          },
+          "gain_full": {
+            "mean": -1.1799,
+            "sd": 1.0219
+          },
+          "gain_beq": {
+            "mean": 2.3599,
+            "sd": 0.2555
+          },
+          "gain_sem": {
+            "mean": 2.8024,
+            "sd": 0.2555
+          },
+          "gain_sem_full": {
+            "mean": 2.6549,
+            "sd": 0.885
+          },
+          "bal_diff": {
+            "mean": 4.5614,
+            "sd": 0.6637
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 59.3651,
+            "sd": 0.9913
+          },
+          "ld": {
+            "mean": 63.8095,
+            "sd": 1.7169
+          },
+          "gain_ld": {
+            "mean": 4.4444,
+            "sd": 0.7274
+          },
+          "acc_full": {
+            "mean": 58.5714,
+            "sd": 1.2599
+          },
+          "gain_full": {
+            "mean": -0.7937,
+            "sd": 1.0997
+          },
+          "gain_beq": {
+            "mean": 2.5397,
+            "sd": 0.2749
+          },
+          "gain_sem": {
+            "mean": 3.0159,
+            "sd": 0.2749
+          },
+          "gain_sem_full": {
+            "mean": 3.1746,
+            "sd": 0.7274
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 61.2293,
+            "sd": 1.6379
+          },
+          "ld": {
+            "mean": 65.4846,
+            "sd": 2.2798
+          },
+          "gain_ld": {
+            "mean": 4.2553,
+            "sd": 0.7092
+          },
+          "acc_full": {
+            "mean": 61.9385,
+            "sd": 2.1667
+          },
+          "gain_full": {
+            "mean": 0.7092,
+            "sd": 2.4568
+          },
+          "gain_beq": {
+            "mean": 3.0733,
+            "sd": 0.4095
+          },
+          "gain_sem": {
+            "mean": 3.7825,
+            "sd": 0.4095
+          },
+          "gain_sem_full": {
+            "mean": 3.3097,
+            "sd": 0.4095
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 57.2549,
+            "sd": 0.6792
+          },
+          "ld": {
+            "mean": 61.1765,
+            "sd": 2.0377
+          },
+          "gain_ld": {
+            "mean": 3.9216,
+            "sd": 1.3585
+          },
+          "acc_full": {
+            "mean": 52.9412,
+            "sd": 1.1765
+          },
+          "gain_full": {
+            "mean": -4.3137,
+            "sd": 1.3585
+          },
+          "gain_beq": {
+            "mean": 1.1765,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 1.1765,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.5686,
+            "sd": 2.449
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 64.6766,
+            "sd": 0.8617
+          },
+          "ld": {
+            "mean": 78.607,
+            "sd": 2.2799
+          },
+          "gain_ld": {
+            "mean": 13.9303,
+            "sd": 2.2799
+          },
+          "acc_full": {
+            "mean": 73.6318,
+            "sd": 1.7234
+          },
+          "gain_full": {
+            "mean": 8.9552,
+            "sd": 1.4925
+          },
+          "gain_beq": {
+            "mean": 7.9602,
+            "sd": 0.8617
+          },
+          "gain_sem": {
+            "mean": 9.4527,
+            "sd": 0.8617
+          },
+          "gain_sem_full": {
+            "mean": 8.4577,
+            "sd": 2.2799
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 72.093,
+            "sd": 2.3256
+          },
+          "ld": {
+            "mean": 92.2481,
+            "sd": 1.3427
+          },
+          "gain_ld": {
+            "mean": 20.155,
+            "sd": 1.3427
+          },
+          "acc_full": {
+            "mean": 90.6977,
+            "sd": 2.3256
+          },
+          "gain_full": {
+            "mean": 18.6047,
+            "sd": 2.3256
+          },
+          "gain_beq": {
+            "mean": 12.4031,
+            "sd": 1.3427
+          },
+          "gain_sem": {
+            "mean": 14.7287,
+            "sd": 1.3427
+          },
+          "gain_sem_full": {
+            "mean": 13.1783,
+            "sd": 1.3427
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 72.7273,
+            "sd": 2.2727
+          },
+          "ld": {
+            "mean": 92.4242,
+            "sd": 1.3122
+          },
+          "gain_ld": {
+            "mean": 19.697,
+            "sd": 1.3122
+          },
+          "acc_full": {
+            "mean": 90.9091,
+            "sd": 2.2727
+          },
+          "gain_full": {
+            "mean": 18.1818,
+            "sd": 2.2727
+          },
+          "gain_beq": {
+            "mean": 12.1212,
+            "sd": 1.3122
+          },
+          "gain_sem": {
+            "mean": 14.3939,
+            "sd": 1.3122
+          },
+          "gain_sem_full": {
+            "mean": 12.8788,
+            "sd": 1.3122
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 74.0741,
+            "sd": 3.2075
+          },
+          "ld": {
+            "mean": 88.8889,
+            "sd": 0.0
+          },
+          "gain_ld": {
+            "mean": 14.8148,
+            "sd": 3.2075
+          },
+          "acc_full": {
+            "mean": 85.1852,
+            "sd": 3.2075
+          },
+          "gain_full": {
+            "mean": 11.1111,
+            "sd": 5.5556
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "llama3_1_8b": {
+      "label": "Llama 3.1 8B",
+      "ci95": [
+        -2.906,
+        1.8377
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            221,
+            223,
+            222
+          ],
+          "alone": {
+            "mean": 43.9946,
+            "sd": 0.3278
+          },
+          "ld": {
+            "mean": 43.6943,
+            "sd": 0.1968
+          },
+          "gain_ld": {
+            "mean": -0.3003,
+            "sd": 0.2601
+          },
+          "acc_full": {
+            "mean": 36.9361,
+            "sd": 0.2841
+          },
+          "gain_full": {
+            "mean": -7.0585,
+            "sd": 0.5491
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.6013,
+            "sd": 0.263
+          },
+          "bal_diff": {
+            "mean": -0.59,
+            "sd": 0.2204
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            205,
+            207,
+            206
+          ],
+          "alone": {
+            "mean": 45.9554,
+            "sd": 0.3592
+          },
+          "ld": {
+            "mean": 45.6318,
+            "sd": 0.2215
+          },
+          "gain_ld": {
+            "mean": -0.3236,
+            "sd": 0.2803
+          },
+          "acc_full": {
+            "mean": 37.8631,
+            "sd": 0.3016
+          },
+          "gain_full": {
+            "mean": -8.0923,
+            "sd": 0.5963
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.4854,
+            "sd": 0.0024
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            139,
+            140,
+            140
+          ],
+          "alone": {
+            "mean": 52.0298,
+            "sd": 0.5534
+          },
+          "ld": {
+            "mean": 50.8359,
+            "sd": 0.2106
+          },
+          "gain_ld": {
+            "mean": -1.1939,
+            "sd": 0.4154
+          },
+          "acc_full": {
+            "mean": 39.8561,
+            "sd": 0.2492
+          },
+          "gain_full": {
+            "mean": -12.1737,
+            "sd": 0.761
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            82,
+            83,
+            82
+          ],
+          "alone": {
+            "mean": 30.3654,
+            "sd": 0.2121
+          },
+          "ld": {
+            "mean": 31.58,
+            "sd": 0.2206
+          },
+          "gain_ld": {
+            "mean": 1.2146,
+            "sd": 0.0085
+          },
+          "acc_full": {
+            "mean": 31.9816,
+            "sd": 0.475
+          },
+          "gain_full": {
+            "mean": 1.6162,
+            "sd": 0.6871
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.6211,
+            "sd": 0.7084
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            65,
+            65,
+            65
+          ],
+          "alone": {
+            "mean": 43.0769,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 42.0513,
+            "sd": 0.8882
+          },
+          "gain_ld": {
+            "mean": -1.0256,
+            "sd": 0.8882
+          },
+          "acc_full": {
+            "mean": 37.4359,
+            "sd": 0.8882
+          },
+          "gain_full": {
+            "mean": -5.641,
+            "sd": 0.8882
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.5385,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 58.1395,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 56.5891,
+            "sd": 1.3427
+          },
+          "gain_ld": {
+            "mean": -1.5504,
+            "sd": 1.3427
+          },
+          "acc_full": {
+            "mean": 54.2636,
+            "sd": 1.3427
+          },
+          "gain_full": {
+            "mean": -3.876,
+            "sd": 1.3427
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 59.0909,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 57.5758,
+            "sd": 1.3122
+          },
+          "gain_ld": {
+            "mean": -1.5152,
+            "sd": 1.3122
+          },
+          "acc_full": {
+            "mean": 55.303,
+            "sd": 1.3122
+          },
+          "gain_full": {
+            "mean": -3.7879,
+            "sd": 1.3122
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 5.5556,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 7.4074,
+            "sd": 3.2075
+          },
+          "gain_ld": {
+            "mean": 1.8519,
+            "sd": 3.2075
+          },
+          "acc_full": {
+            "mean": 1.8519,
+            "sd": 3.2075
+          },
+          "gain_full": {
+            "mean": -3.7037,
+            "sd": 3.2075
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "mistral_small_24b": {
+      "label": "Mistral Small 24B",
+      "ci95": [
+        -2.4155,
+        5.4622
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 61.2094,
+            "sd": 0.6759
+          },
+          "ld": {
+            "mean": 62.6844,
+            "sd": 0.6759
+          },
+          "gain_ld": {
+            "mean": 1.4749,
+            "sd": 1.0219
+          },
+          "acc_full": {
+            "mean": 64.0118,
+            "sd": 0.2555
+          },
+          "gain_full": {
+            "mean": 2.8024,
+            "sd": 0.6759
+          },
+          "gain_beq": {
+            "mean": 0.295,
+            "sd": 0.2555
+          },
+          "gain_sem": {
+            "mean": 0.295,
+            "sd": 0.2555
+          },
+          "gain_sem_full": {
+            "mean": -1.0324,
+            "sd": 1.7883
+          },
+          "bal_diff": {
+            "mean": 1.2438,
+            "sd": 0.8617
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 62.0635,
+            "sd": 0.7274
+          },
+          "ld": {
+            "mean": 63.6508,
+            "sd": 0.7274
+          },
+          "gain_ld": {
+            "mean": 1.5873,
+            "sd": 1.0997
+          },
+          "acc_full": {
+            "mean": 64.127,
+            "sd": 0.2749
+          },
+          "gain_full": {
+            "mean": 2.0635,
+            "sd": 0.7274
+          },
+          "gain_beq": {
+            "mean": 0.3175,
+            "sd": 0.2749
+          },
+          "gain_sem": {
+            "mean": 0.3175,
+            "sd": 0.2749
+          },
+          "gain_sem_full": {
+            "mean": -1.2698,
+            "sd": 1.6723
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 56.5012,
+            "sd": 1.0834
+          },
+          "ld": {
+            "mean": 60.7565,
+            "sd": 0.4095
+          },
+          "gain_ld": {
+            "mean": 4.2553,
+            "sd": 0.7092
+          },
+          "acc_full": {
+            "mean": 66.1939,
+            "sd": 0.4095
+          },
+          "gain_full": {
+            "mean": 9.6927,
+            "sd": 1.0834
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.2364,
+            "sd": 0.4095
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 69.0196,
+            "sd": 2.7169
+          },
+          "ld": {
+            "mean": 65.8824,
+            "sd": 1.1765
+          },
+          "gain_ld": {
+            "mean": -3.1373,
+            "sd": 3.7818
+          },
+          "acc_full": {
+            "mean": 60.3922,
+            "sd": 0.6792
+          },
+          "gain_full": {
+            "mean": -8.6275,
+            "sd": 3.3962
+          },
+          "gain_beq": {
+            "mean": 0.7843,
+            "sd": 0.6792
+          },
+          "gain_sem": {
+            "mean": 0.7843,
+            "sd": 0.6792
+          },
+          "gain_sem_full": {
+            "mean": -3.1373,
+            "sd": 4.898
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 69.1542,
+            "sd": 0.8617
+          },
+          "ld": {
+            "mean": 74.1294,
+            "sd": 3.107
+          },
+          "gain_ld": {
+            "mean": 4.9751,
+            "sd": 3.4469
+          },
+          "acc_full": {
+            "mean": 70.6468,
+            "sd": 1.7234
+          },
+          "gain_full": {
+            "mean": 1.4925,
+            "sd": 1.4925
+          },
+          "gain_beq": {
+            "mean": 0.995,
+            "sd": 0.8617
+          },
+          "gain_sem": {
+            "mean": 0.995,
+            "sd": 0.8617
+          },
+          "gain_sem_full": {
+            "mean": -5.4726,
+            "sd": 4.7978
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 66.6667,
+            "sd": 3.5524
+          },
+          "ld": {
+            "mean": 82.1705,
+            "sd": 1.3427
+          },
+          "gain_ld": {
+            "mean": 15.5039,
+            "sd": 2.6854
+          },
+          "acc_full": {
+            "mean": 81.3953,
+            "sd": 0.0
+          },
+          "gain_full": {
+            "mean": 14.7287,
+            "sd": 3.5524
+          },
+          "gain_beq": {
+            "mean": 1.5504,
+            "sd": 1.3427
+          },
+          "gain_sem": {
+            "mean": 1.5504,
+            "sd": 1.3427
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 2.3256
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 67.4242,
+            "sd": 3.4716
+          },
+          "ld": {
+            "mean": 82.5758,
+            "sd": 1.3122
+          },
+          "gain_ld": {
+            "mean": 15.1515,
+            "sd": 2.6243
+          },
+          "acc_full": {
+            "mean": 81.8182,
+            "sd": 0.0
+          },
+          "gain_full": {
+            "mean": 14.3939,
+            "sd": 3.4716
+          },
+          "gain_beq": {
+            "mean": 1.5152,
+            "sd": 1.3122
+          },
+          "gain_sem": {
+            "mean": 1.5152,
+            "sd": 1.3122
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 2.2727
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 29.6296,
+            "sd": 8.4863
+          },
+          "ld": {
+            "mean": 68.5185,
+            "sd": 3.2075
+          },
+          "gain_ld": {
+            "mean": 38.8889,
+            "sd": 5.5556
+          },
+          "acc_full": {
+            "mean": 66.6667,
+            "sd": 0.0
+          },
+          "gain_full": {
+            "mean": 37.037,
+            "sd": 8.4863
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -3.7037,
+            "sd": 3.2075
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "gemma4_26b": {
+      "label": "Gemma 4 26B",
+      "ci95": [
+        -0.9158,
+        5.4332
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 71.3864,
+            "sd": 0.6759
+          },
+          "ld": {
+            "mean": 73.8938,
+            "sd": 0.0
+          },
+          "gain_ld": {
+            "mean": 2.5074,
+            "sd": 0.6759
+          },
+          "acc_full": {
+            "mean": 73.7463,
+            "sd": 0.9211
+          },
+          "gain_full": {
+            "mean": 2.3599,
+            "sd": 1.4224
+          },
+          "gain_beq": {
+            "mean": 0.1475,
+            "sd": 0.2555
+          },
+          "gain_sem": {
+            "mean": 0.1475,
+            "sd": 0.2555
+          },
+          "gain_sem_full": {
+            "mean": 0.885,
+            "sd": 0.4425
+          },
+          "bal_diff": {
+            "mean": 1.8873,
+            "sd": 0.5598
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 72.6984,
+            "sd": 1.4548
+          },
+          "ld": {
+            "mean": 75.3968,
+            "sd": 0.7274
+          },
+          "gain_ld": {
+            "mean": 2.6984,
+            "sd": 0.7274
+          },
+          "acc_full": {
+            "mean": 74.7619,
+            "sd": 0.8248
+          },
+          "gain_full": {
+            "mean": 2.0635,
+            "sd": 2.1473
+          },
+          "gain_beq": {
+            "mean": 0.1587,
+            "sd": 0.2749
+          },
+          "gain_sem": {
+            "mean": 0.1587,
+            "sd": 0.2749
+          },
+          "gain_sem_full": {
+            "mean": 0.9524,
+            "sd": 0.4762
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 63.8298,
+            "sd": 1.4184
+          },
+          "ld": {
+            "mean": 66.4303,
+            "sd": 0.8189
+          },
+          "gain_ld": {
+            "mean": 2.6005,
+            "sd": 0.8189
+          },
+          "acc_full": {
+            "mean": 66.1939,
+            "sd": 1.4764
+          },
+          "gain_full": {
+            "mean": 2.3641,
+            "sd": 2.2798
+          },
+          "gain_beq": {
+            "mean": 0.2364,
+            "sd": 0.4095
+          },
+          "gain_sem": {
+            "mean": 0.2364,
+            "sd": 0.4095
+          },
+          "gain_sem_full": {
+            "mean": 0.2364,
+            "sd": 0.4095
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 83.9216,
+            "sd": 0.6792
+          },
+          "ld": {
+            "mean": 86.2745,
+            "sd": 1.3585
+          },
+          "gain_ld": {
+            "mean": 2.3529,
+            "sd": 1.1765
+          },
+          "acc_full": {
+            "mean": 86.2745,
+            "sd": 1.3585
+          },
+          "gain_full": {
+            "mean": 2.3529,
+            "sd": 1.1765
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.9608,
+            "sd": 0.6792
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 74.6269,
+            "sd": 1.4925
+          },
+          "ld": {
+            "mean": 83.0846,
+            "sd": 0.8617
+          },
+          "gain_ld": {
+            "mean": 8.4577,
+            "sd": 2.2799
+          },
+          "acc_full": {
+            "mean": 79.1045,
+            "sd": 2.5852
+          },
+          "gain_full": {
+            "mean": 4.4776,
+            "sd": 3.9489
+          },
+          "gain_beq": {
+            "mean": 0.4975,
+            "sd": 0.8617
+          },
+          "gain_sem": {
+            "mean": 0.4975,
+            "sd": 0.8617
+          },
+          "gain_sem_full": {
+            "mean": 2.9851,
+            "sd": 1.4925
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 69.7674,
+            "sd": 2.3256
+          },
+          "ld": {
+            "mean": 79.845,
+            "sd": 1.3427
+          },
+          "gain_ld": {
+            "mean": 10.0775,
+            "sd": 3.5524
+          },
+          "acc_full": {
+            "mean": 78.2946,
+            "sd": 1.3427
+          },
+          "gain_full": {
+            "mean": 8.5271,
+            "sd": 3.5524
+          },
+          "gain_beq": {
+            "mean": 0.7752,
+            "sd": 1.3427
+          },
+          "gain_sem": {
+            "mean": 0.7752,
+            "sd": 1.3427
+          },
+          "gain_sem_full": {
+            "mean": 2.3256,
+            "sd": 2.3256
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 70.4545,
+            "sd": 2.2727
+          },
+          "ld": {
+            "mean": 80.303,
+            "sd": 1.3122
+          },
+          "gain_ld": {
+            "mean": 9.8485,
+            "sd": 3.4716
+          },
+          "acc_full": {
+            "mean": 78.7879,
+            "sd": 1.3122
+          },
+          "gain_full": {
+            "mean": 8.3333,
+            "sd": 3.4716
+          },
+          "gain_beq": {
+            "mean": 0.7576,
+            "sd": 1.3122
+          },
+          "gain_sem": {
+            "mean": 0.7576,
+            "sd": 1.3122
+          },
+          "gain_sem_full": {
+            "mean": 2.2727,
+            "sd": 2.2727
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 31.4815,
+            "sd": 3.2075
+          },
+          "ld": {
+            "mean": 61.1111,
+            "sd": 5.5556
+          },
+          "gain_ld": {
+            "mean": 29.6296,
+            "sd": 3.2075
+          },
+          "acc_full": {
+            "mean": 57.4074,
+            "sd": 3.2075
+          },
+          "gain_full": {
+            "mean": 25.9259,
+            "sd": 3.2075
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 3.7037,
+            "sd": 3.2075
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "llama3_3_70b": {
+      "label": "Llama 3.3 70B",
+      "ci95": [
+        -1.4881,
+        5.9574
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 71.5339,
+            "sd": 0.6759
+          },
+          "ld": {
+            "mean": 73.4513,
+            "sd": 0.7664
+          },
+          "gain_ld": {
+            "mean": 1.9174,
+            "sd": 0.2555
+          },
+          "acc_full": {
+            "mean": 69.3215,
+            "sd": 1.7883
+          },
+          "gain_full": {
+            "mean": -2.2124,
+            "sd": 1.1707
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -1.3274,
+            "sd": 0.4425
+          },
+          "bal_diff": {
+            "mean": 1.2194,
+            "sd": 0.1171
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 71.746,
+            "sd": 0.7274
+          },
+          "ld": {
+            "mean": 73.8095,
+            "sd": 0.8248
+          },
+          "gain_ld": {
+            "mean": 2.0635,
+            "sd": 0.2749
+          },
+          "acc_full": {
+            "mean": 68.7302,
+            "sd": 1.8028
+          },
+          "gain_full": {
+            "mean": -3.0159,
+            "sd": 1.1984
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -1.9048,
+            "sd": 0.4762
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 62.6478,
+            "sd": 0.8189
+          },
+          "ld": {
+            "mean": 65.9574,
+            "sd": 1.2284
+          },
+          "gain_ld": {
+            "mean": 3.3097,
+            "sd": 0.4095
+          },
+          "acc_full": {
+            "mean": 62.1749,
+            "sd": 1.6379
+          },
+          "gain_full": {
+            "mean": -0.4728,
+            "sd": 0.8189
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -2.6005,
+            "sd": 0.4095
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 86.2745,
+            "sd": 0.6792
+          },
+          "ld": {
+            "mean": 85.8824,
+            "sd": 0.0
+          },
+          "gain_ld": {
+            "mean": -0.3922,
+            "sd": 0.6792
+          },
+          "acc_full": {
+            "mean": 81.1765,
+            "sd": 2.0377
+          },
+          "gain_full": {
+            "mean": -5.098,
+            "sd": 1.7971
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.7843,
+            "sd": 0.6792
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 83.0846,
+            "sd": 1.7234
+          },
+          "ld": {
+            "mean": 89.5522,
+            "sd": 1.4925
+          },
+          "gain_ld": {
+            "mean": 6.4677,
+            "sd": 0.8617
+          },
+          "acc_full": {
+            "mean": 90.5473,
+            "sd": 2.2799
+          },
+          "gain_full": {
+            "mean": 7.4627,
+            "sd": 1.4925
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -2.4876,
+            "sd": 0.8617
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 75.1938,
+            "sd": 1.3427
+          },
+          "ld": {
+            "mean": 89.1473,
+            "sd": 2.6854
+          },
+          "gain_ld": {
+            "mean": 13.9535,
+            "sd": 2.3256
+          },
+          "acc_full": {
+            "mean": 89.1473,
+            "sd": 2.6854
+          },
+          "gain_full": {
+            "mean": 13.9535,
+            "sd": 2.3256
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 75.7576,
+            "sd": 1.3122
+          },
+          "ld": {
+            "mean": 89.3939,
+            "sd": 2.6243
+          },
+          "gain_ld": {
+            "mean": 13.6364,
+            "sd": 2.2727
+          },
+          "acc_full": {
+            "mean": 89.3939,
+            "sd": 2.6243
+          },
+          "gain_full": {
+            "mean": 13.6364,
+            "sd": 2.2727
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 46.2963,
+            "sd": 3.2075
+          },
+          "ld": {
+            "mean": 85.1852,
+            "sd": 6.415
+          },
+          "gain_ld": {
+            "mean": 38.8889,
+            "sd": 5.5556
+          },
+          "acc_full": {
+            "mean": 85.1852,
+            "sd": 6.415
+          },
+          "gain_full": {
+            "mean": 38.8889,
+            "sd": 5.5556
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "qwen2_5_72b": {
+      "label": "Qwen 2.5 72B",
+      "ci95": [
+        -1.7937,
+        4.8815
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 66.0767,
+            "sd": 2.0911
+          },
+          "ld": {
+            "mean": 67.5516,
+            "sd": 1.5539
+          },
+          "gain_ld": {
+            "mean": 1.4749,
+            "sd": 0.6759
+          },
+          "acc_full": {
+            "mean": 64.1593,
+            "sd": 1.1707
+          },
+          "gain_full": {
+            "mean": -1.9174,
+            "sd": 1.3518
+          },
+          "gain_beq": {
+            "mean": 0.4425,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.4425,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -1.9174,
+            "sd": 0.2555
+          },
+          "bal_diff": {
+            "mean": 1.4141,
+            "sd": 0.57
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 66.3492,
+            "sd": 1.9245
+          },
+          "ld": {
+            "mean": 67.9365,
+            "sd": 1.4548
+          },
+          "gain_ld": {
+            "mean": 1.5873,
+            "sd": 0.7274
+          },
+          "acc_full": {
+            "mean": 65.2381,
+            "sd": 0.9524
+          },
+          "gain_full": {
+            "mean": -1.1111,
+            "sd": 0.9913
+          },
+          "gain_beq": {
+            "mean": 0.4762,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.4762,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -1.4286,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 61.7021,
+            "sd": 2.5571
+          },
+          "ld": {
+            "mean": 65.721,
+            "sd": 2.0473
+          },
+          "gain_ld": {
+            "mean": 4.0189,
+            "sd": 0.8189
+          },
+          "acc_full": {
+            "mean": 62.8842,
+            "sd": 0.8189
+          },
+          "gain_full": {
+            "mean": 1.182,
+            "sd": 3.198
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 73.3333,
+            "sd": 2.9607
+          },
+          "ld": {
+            "mean": 70.5882,
+            "sd": 2.3529
+          },
+          "gain_ld": {
+            "mean": -2.7451,
+            "sd": 0.6792
+          },
+          "acc_full": {
+            "mean": 66.2745,
+            "sd": 4.1316
+          },
+          "gain_full": {
+            "mean": -7.0588,
+            "sd": 4.2418
+          },
+          "gain_beq": {
+            "mean": 1.1765,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 1.1765,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -5.098,
+            "sd": 0.6792
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 72.6368,
+            "sd": 1.7234
+          },
+          "ld": {
+            "mean": 77.6119,
+            "sd": 1.4925
+          },
+          "gain_ld": {
+            "mean": 4.9751,
+            "sd": 2.2799
+          },
+          "acc_full": {
+            "mean": 74.6269,
+            "sd": 1.4925
+          },
+          "gain_full": {
+            "mean": 1.99,
+            "sd": 2.2799
+          },
+          "gain_beq": {
+            "mean": 1.4925,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 1.4925,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -4.4776,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 67.4419,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 84.4961,
+            "sd": 1.3427
+          },
+          "gain_ld": {
+            "mean": 17.0543,
+            "sd": 1.3427
+          },
+          "acc_full": {
+            "mean": 81.3953,
+            "sd": 2.3256
+          },
+          "gain_full": {
+            "mean": 13.9535,
+            "sd": 2.3256
+          },
+          "gain_beq": {
+            "mean": 2.3256,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 2.3256,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 68.1818,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 84.8485,
+            "sd": 1.3122
+          },
+          "gain_ld": {
+            "mean": 16.6667,
+            "sd": 1.3122
+          },
+          "acc_full": {
+            "mean": 81.8182,
+            "sd": 2.2727
+          },
+          "gain_full": {
+            "mean": 13.6364,
+            "sd": 2.2727
+          },
+          "gain_beq": {
+            "mean": 2.2727,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 2.2727,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 31.4815,
+            "sd": 3.2075
+          },
+          "ld": {
+            "mean": 68.5185,
+            "sd": 3.2075
+          },
+          "gain_ld": {
+            "mean": 37.037,
+            "sd": 3.2075
+          },
+          "acc_full": {
+            "mean": 61.1111,
+            "sd": 5.5556
+          },
+          "gain_full": {
+            "mean": 29.6296,
+            "sd": 3.2075
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -5.5556,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "qwen3_235b": {
+      "label": "Qwen3 235B-A22B",
+      "ci95": [
+        -0.6033,
+        7.2524
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 67.1091,
+            "sd": 0.6759
+          },
+          "ld": {
+            "mean": 70.059,
+            "sd": 2.0911
+          },
+          "gain_ld": {
+            "mean": 2.9499,
+            "sd": 1.5539
+          },
+          "acc_full": {
+            "mean": 64.6018,
+            "sd": 0.4425
+          },
+          "gain_full": {
+            "mean": -2.5074,
+            "sd": 1.0219
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -0.7375,
+            "sd": 0.5109
+          },
+          "bal_diff": {
+            "mean": 2.3172,
+            "sd": 1.4802
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 69.0476,
+            "sd": 0.4762
+          },
+          "ld": {
+            "mean": 72.2222,
+            "sd": 1.9825
+          },
+          "gain_ld": {
+            "mean": 3.1746,
+            "sd": 1.6723
+          },
+          "acc_full": {
+            "mean": 66.1905,
+            "sd": 0.0
+          },
+          "gain_full": {
+            "mean": -2.8571,
+            "sd": 0.4762
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -0.6349,
+            "sd": 0.2749
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 60.9929,
+            "sd": 0.7092
+          },
+          "ld": {
+            "mean": 66.4303,
+            "sd": 2.9527
+          },
+          "gain_ld": {
+            "mean": 5.4374,
+            "sd": 2.2798
+          },
+          "acc_full": {
+            "mean": 62.6478,
+            "sd": 1.0834
+          },
+          "gain_full": {
+            "mean": 1.6548,
+            "sd": 0.4095
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.7092
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 77.2549,
+            "sd": 1.3585
+          },
+          "ld": {
+            "mean": 76.0784,
+            "sd": 0.6792
+          },
+          "gain_ld": {
+            "mean": -1.1765,
+            "sd": 1.1765
+          },
+          "acc_full": {
+            "mean": 67.8431,
+            "sd": 2.9607
+          },
+          "gain_full": {
+            "mean": -9.4118,
+            "sd": 3.1126
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -1.9608,
+            "sd": 1.7971
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 71.1443,
+            "sd": 2.2799
+          },
+          "ld": {
+            "mean": 81.0945,
+            "sd": 3.107
+          },
+          "gain_ld": {
+            "mean": 9.9502,
+            "sd": 5.2416
+          },
+          "acc_full": {
+            "mean": 74.1294,
+            "sd": 3.107
+          },
+          "gain_full": {
+            "mean": 2.9851,
+            "sd": 2.9851
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -1.99,
+            "sd": 0.8617
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 66.6667,
+            "sd": 2.6854
+          },
+          "ld": {
+            "mean": 84.4961,
+            "sd": 2.6854
+          },
+          "gain_ld": {
+            "mean": 17.8295,
+            "sd": 5.3707
+          },
+          "acc_full": {
+            "mean": 82.1705,
+            "sd": 2.6854
+          },
+          "gain_full": {
+            "mean": 15.5039,
+            "sd": 5.3707
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -2.3256,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 67.4242,
+            "sd": 2.6243
+          },
+          "ld": {
+            "mean": 84.8485,
+            "sd": 2.6243
+          },
+          "gain_ld": {
+            "mean": 17.4242,
+            "sd": 5.2486
+          },
+          "acc_full": {
+            "mean": 82.5758,
+            "sd": 2.6243
+          },
+          "gain_full": {
+            "mean": 15.1515,
+            "sd": 5.2486
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -2.2727,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 24.0741,
+            "sd": 3.2075
+          },
+          "ld": {
+            "mean": 68.5185,
+            "sd": 6.415
+          },
+          "gain_ld": {
+            "mean": 44.4444,
+            "sd": 9.6225
+          },
+          "acc_full": {
+            "mean": 62.963,
+            "sd": 6.415
+          },
+          "gain_full": {
+            "mean": 38.8889,
+            "sd": 9.6225
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -5.5556,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "deepseek_v3_2": {
+      "label": "DeepSeek V3.2",
+      "ci95": [
+        -0.9763,
+        2.2422
+      ],
+      "subsets": {
+        "all_226": {
+          "runs_n": [
+            226,
+            226,
+            226
+          ],
+          "alone": {
+            "mean": 78.1711,
+            "sd": 2.0911
+          },
+          "ld": {
+            "mean": 78.7611,
+            "sd": 1.5954
+          },
+          "gain_ld": {
+            "mean": 0.59,
+            "sd": 0.5109
+          },
+          "acc_full": {
+            "mean": 78.0236,
+            "sd": 1.7883
+          },
+          "gain_full": {
+            "mean": -0.1475,
+            "sd": 3.1392
+          },
+          "gain_beq": {
+            "mean": 0.59,
+            "sd": 0.2555
+          },
+          "gain_sem": {
+            "mean": 0.59,
+            "sd": 0.2555
+          },
+          "gain_sem_full": {
+            "mean": 0.295,
+            "sd": 0.9211
+          },
+          "bal_diff": {
+            "mean": 0.7246,
+            "sd": 0.4875
+          }
+        },
+        "ok_210": {
+          "runs_n": [
+            210,
+            210,
+            210
+          ],
+          "alone": {
+            "mean": 77.7778,
+            "sd": 1.9825
+          },
+          "ld": {
+            "mean": 78.4127,
+            "sd": 1.4548
+          },
+          "gain_ld": {
+            "mean": 0.6349,
+            "sd": 0.5499
+          },
+          "acc_full": {
+            "mean": 77.619,
+            "sd": 2.0757
+          },
+          "gain_full": {
+            "mean": -0.1587,
+            "sd": 3.3784
+          },
+          "gain_beq": {
+            "mean": 0.6349,
+            "sd": 0.2749
+          },
+          "gain_sem": {
+            "mean": 0.6349,
+            "sd": 0.2749
+          },
+          "gain_sem_full": {
+            "mean": 0.4762,
+            "sd": 0.8248
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "imo_putnam_141": {
+          "runs_n": [
+            141,
+            141,
+            141
+          ],
+          "alone": {
+            "mean": 70.922,
+            "sd": 1.8764
+          },
+          "ld": {
+            "mean": 71.6312,
+            "sd": 1.8764
+          },
+          "gain_ld": {
+            "mean": 0.7092,
+            "sd": 0.7092
+          },
+          "acc_full": {
+            "mean": 70.6856,
+            "sd": 3.9061
+          },
+          "gain_full": {
+            "mean": -0.2364,
+            "sd": 5.4168
+          },
+          "gain_beq": {
+            "mean": 0.4728,
+            "sd": 0.4095
+          },
+          "gain_sem": {
+            "mean": 0.4728,
+            "sd": 0.4095
+          },
+          "gain_sem_full": {
+            "mean": 0.4728,
+            "sd": 0.4095
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "erdos_85": {
+          "runs_n": [
+            85,
+            85,
+            85
+          ],
+          "alone": {
+            "mean": 90.1961,
+            "sd": 2.9607
+          },
+          "ld": {
+            "mean": 90.5882,
+            "sd": 1.1765
+          },
+          "gain_ld": {
+            "mean": 0.3922,
+            "sd": 1.7971
+          },
+          "acc_full": {
+            "mean": 90.1961,
+            "sd": 1.7971
+          },
+          "gain_full": {
+            "mean": -0.0,
+            "sd": 3.1126
+          },
+          "gain_beq": {
+            "mean": 0.7843,
+            "sd": 0.6792
+          },
+          "gain_sem": {
+            "mean": 0.7843,
+            "sd": 0.6792
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 2.0377
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_gated_67": {
+          "runs_n": [
+            67,
+            67,
+            67
+          ],
+          "alone": {
+            "mean": 86.5672,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 88.5572,
+            "sd": 1.7234
+          },
+          "gain_ld": {
+            "mean": 1.99,
+            "sd": 1.7234
+          },
+          "acc_full": {
+            "mean": 88.0597,
+            "sd": 1.4925
+          },
+          "gain_full": {
+            "mean": 1.4925,
+            "sd": 1.4925
+          },
+          "gain_beq": {
+            "mean": 1.99,
+            "sd": 0.8617
+          },
+          "gain_sem": {
+            "mean": 1.99,
+            "sd": 0.8617
+          },
+          "gain_sem_full": {
+            "mean": 1.4925,
+            "sd": 2.5852
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_decisive_43": {
+          "runs_n": [
+            43,
+            43,
+            43
+          ],
+          "alone": {
+            "mean": 85.2713,
+            "sd": 1.3427
+          },
+          "ld": {
+            "mean": 89.1473,
+            "sd": 3.5524
+          },
+          "gain_ld": {
+            "mean": 3.876,
+            "sd": 2.6854
+          },
+          "acc_full": {
+            "mean": 89.1473,
+            "sd": 3.5524
+          },
+          "gain_full": {
+            "mean": 3.876,
+            "sd": 2.6854
+          },
+          "gain_beq": {
+            "mean": 3.1008,
+            "sd": 1.3427
+          },
+          "gain_sem": {
+            "mean": 3.1008,
+            "sd": 1.3427
+          },
+          "gain_sem_full": {
+            "mean": 3.1008,
+            "sd": 1.3427
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "decisive_union": {
+          "runs_n": [
+            44,
+            44,
+            44
+          ],
+          "alone": {
+            "mean": 85.6061,
+            "sd": 1.3122
+          },
+          "ld": {
+            "mean": 89.3939,
+            "sd": 3.4716
+          },
+          "gain_ld": {
+            "mean": 3.7879,
+            "sd": 2.6243
+          },
+          "acc_full": {
+            "mean": 89.3939,
+            "sd": 3.4716
+          },
+          "gain_full": {
+            "mean": 3.7879,
+            "sd": 2.6243
+          },
+          "gain_beq": {
+            "mean": 3.0303,
+            "sd": 1.3122
+          },
+          "gain_sem": {
+            "mean": 3.0303,
+            "sd": 1.3122
+          },
+          "gain_sem_full": {
+            "mean": 3.0303,
+            "sd": 1.3122
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_18": {
+          "runs_n": [
+            18,
+            18,
+            18
+          ],
+          "alone": {
+            "mean": 72.2222,
+            "sd": 5.5556
+          },
+          "ld": {
+            "mean": 79.6296,
+            "sd": 8.4863
+          },
+          "gain_ld": {
+            "mean": 7.4074,
+            "sd": 8.4863
+          },
+          "acc_full": {
+            "mean": 79.6296,
+            "sd": 8.4863
+          },
+          "gain_full": {
+            "mean": 7.4074,
+            "sd": 8.4863
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    }
+  },
+  "mech_po": {
+    "bare_oneway": {
+      "pairs": 24,
+      "evals": 570,
+      "fix": 34,
+      "brk": 59,
+      "net": -25,
+      "net_pp": -4.39
+    },
+    "equiv": {
+      "pairs": 25,
+      "evals": 600,
+      "fix": 31,
+      "brk": 21,
+      "net": 10,
+      "net_pp": 1.67
+    },
+    "ref_vac": {
+      "pairs": 7,
+      "evals": 168,
+      "fix": 54,
+      "brk": 1,
+      "net": 53,
+      "net_pp": 31.55
+    },
+    "sep_dom": {
+      "pairs": 11,
+      "evals": 264,
+      "fix": 73,
+      "brk": 11,
+      "net": 62,
+      "net_pp": 23.48
+    },
+    "ungated": {
+      "pairs": 159,
+      "evals": 3810,
+      "fix": 0,
+      "brk": 0,
+      "net": 0,
+      "net_pp": 0.0
+    },
+    "_total": {
+      "fix": 192,
+      "brk": 92,
+      "net": 100
+    }
+  },
+  "mech_po_granular": {
+    "bare_oneway": {
+      "pairs": 24,
+      "evals": 570,
+      "fix": 34,
+      "brk": 59,
+      "net": -25,
+      "net_pp": -4.39
+    },
+    "dom_only_2": {
+      "pairs": 2,
+      "evals": 48,
+      "fix": 10,
+      "brk": 9,
+      "net": 1,
+      "net_pp": 2.08
+    },
+    "equiv": {
+      "pairs": 25,
+      "evals": 600,
+      "fix": 31,
+      "brk": 21,
+      "net": 10,
+      "net_pp": 1.67
+    },
+    "ref_vac": {
+      "pairs": 7,
+      "evals": 168,
+      "fix": 54,
+      "brk": 1,
+      "net": 53,
+      "net_pp": 31.55
+    },
+    "sep_only_9": {
+      "pairs": 9,
+      "evals": 216,
+      "fix": 63,
+      "brk": 2,
+      "net": 61,
+      "net_pp": 28.24
+    },
+    "ungated": {
+      "pairs": 159,
+      "evals": 3810,
+      "fix": 0,
+      "brk": 0,
+      "net": 0,
+      "net_pp": 0.0
+    },
+    "_total": {
+      "fix": 192,
+      "brk": 92,
+      "net": 100
+    }
+  },
+  "pair_detail_po": {
+    "Imo1983P3-3": {
+      "evals": 24,
+      "fix": 10,
+      "brk": 0,
+      "net": 10
+    },
+    "Imo1992P1-1": {
+      "evals": 24,
+      "fix": 0,
+      "brk": 9,
+      "net": -9
+    },
+    "Imo1992P1-2": {
+      "evals": 24,
+      "fix": 2,
+      "brk": 10,
+      "net": -8
+    },
+    "Imo1992P1-3": {
+      "evals": 24,
+      "fix": 0,
+      "brk": 11,
+      "net": -11
+    }
+  },
+  "mech_full": {
+    "bare_oneway": {
+      "pairs": 24,
+      "evals": 570,
+      "fix": 23,
+      "brk": 86,
+      "net": -63,
+      "net_pp": -11.05
+    },
+    "equiv": {
+      "pairs": 25,
+      "evals": 600,
+      "fix": 31,
+      "brk": 21,
+      "net": 10,
+      "net_pp": 1.67
+    },
+    "ref_vac": {
+      "pairs": 7,
+      "evals": 168,
+      "fix": 52,
+      "brk": 3,
+      "net": 49,
+      "net_pp": 29.17
+    },
+    "sep_dom": {
+      "pairs": 11,
+      "evals": 264,
+      "fix": 66,
+      "brk": 15,
+      "net": 51,
+      "net_pp": 19.32
+    },
+    "ungated": {
+      "pairs": 159,
+      "evals": 3810,
+      "fix": 287,
+      "brk": 400,
+      "net": -113,
+      "net_pp": -2.97
+    },
+    "_total": {
+      "fix": 459,
+      "brk": 525,
+      "net": -66
+    }
+  }
+}

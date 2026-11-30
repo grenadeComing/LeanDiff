@@ -1,0 +1,3647 @@
+{
+  "completed_test_models": [
+    "gemma3_4b",
+    "llama3_1_8b",
+    "mistral_small_24b",
+    "gemma4_26b",
+    "llama3_3_70b",
+    "qwen2_5_72b",
+    "qwen3_235b",
+    "deepseek_v3_2"
+  ],
+  "subset_sizes": {
+    "all_1276": 1276,
+    "ref_conf_959": 959,
+    "ld_513": 513,
+    "ld_373": 373,
+    "ld_125": 125,
+    "union_408": 408,
+    "union_418": 418,
+    "refsep_135": 135
+  },
+  "test": {
+    "gemma3_4b": {
+      "label": "Gemma 3 4B",
+      "ci95": [
+        2.63,
+        6.73
+      ],
+      "fix_brk_373_runs": [
+        "65/8",
+        "66/9",
+        "68/9"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.235,
+      "sensitivity_3pairs_mean_delta_pp": 0.159,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 72.15,
+            "sd": 0.24
+          },
+          "ld": {
+            "mean": 76.75,
+            "sd": 0.16
+          },
+          "gain_ld": {
+            "mean": 4.6,
+            "sd": 0.2
+          },
+          "gain_full": {
+            "mean": 5.9,
+            "sd": 0.3
+          },
+          "acc_full": {
+            "mean": 78.06,
+            "sd": 0.14
+          },
+          "gain_beq": {
+            "mean": 2.48,
+            "sd": 0.25
+          },
+          "gain_beq_atp": {
+            "mean": 3.0,
+            "sd": 0.24
+          },
+          "gain_sem": {
+            "mean": 2.77,
+            "sd": 0.3
+          },
+          "gain_sem_full": {
+            "mean": 2.93,
+            "sd": 0.39
+          },
+          "bal_diff": {
+            "mean": 4.7,
+            "sd": 0.17
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 73.31,
+            "sd": 0.55
+          },
+          "ld": {
+            "mean": 78.1,
+            "sd": 0.18
+          },
+          "gain_ld": {
+            "mean": 4.8,
+            "sd": 0.38
+          },
+          "gain_full": {
+            "mean": 5.67,
+            "sd": 0.49
+          },
+          "acc_full": {
+            "mean": 78.97,
+            "sd": 0.06
+          },
+          "gain_beq": {
+            "mean": 2.82,
+            "sd": 0.45
+          },
+          "gain_beq_atp": {
+            "mean": 3.51,
+            "sd": 0.43
+          },
+          "gain_sem": {
+            "mean": 3.37,
+            "sd": 0.48
+          },
+          "gain_sem_full": {
+            "mean": 3.65,
+            "sd": 0.63
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 71.35,
+            "sd": 0.52
+          },
+          "ld": {
+            "mean": 82.78,
+            "sd": 0.92
+          },
+          "gain_ld": {
+            "mean": 11.44,
+            "sd": 0.49
+          },
+          "gain_full": {
+            "mean": 11.5,
+            "sd": 0.85
+          },
+          "acc_full": {
+            "mean": 82.85,
+            "sd": 0.58
+          },
+          "gain_beq": {
+            "mean": 5.2,
+            "sd": 0.41
+          },
+          "gain_beq_atp": {
+            "mean": 6.5,
+            "sd": 0.3
+          },
+          "gain_sem": {
+            "mean": 5.91,
+            "sd": 0.49
+          },
+          "gain_sem_full": {
+            "mean": 6.04,
+            "sd": 0.7
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 79.36,
+            "sd": 0.0
+          },
+          "ld": {
+            "mean": 94.82,
+            "sd": 0.31
+          },
+          "gain_ld": {
+            "mean": 15.46,
+            "sd": 0.31
+          },
+          "gain_full": {
+            "mean": 15.91,
+            "sd": 0.31
+          },
+          "acc_full": {
+            "mean": 95.26,
+            "sd": 0.31
+          },
+          "gain_beq": {
+            "mean": 6.08,
+            "sd": 0.56
+          },
+          "gain_beq_atp": {
+            "mean": 7.86,
+            "sd": 0.41
+          },
+          "gain_sem": {
+            "mean": 6.61,
+            "sd": 0.67
+          },
+          "gain_sem_full": {
+            "mean": 6.52,
+            "sd": 0.94
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 65.6,
+            "sd": 0.8
+          },
+          "ld": {
+            "mean": 88.8,
+            "sd": 0.8
+          },
+          "gain_ld": {
+            "mean": 23.2,
+            "sd": 1.39
+          },
+          "gain_full": {
+            "mean": 24.53,
+            "sd": 0.46
+          },
+          "acc_full": {
+            "mean": 90.13,
+            "sd": 0.46
+          },
+          "gain_beq": {
+            "mean": -0.8,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 4.53,
+            "sd": 0.46
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.87,
+            "sd": 0.46
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 78.02,
+            "sd": 0.51
+          },
+          "ld": {
+            "mean": 91.83,
+            "sd": 0.37
+          },
+          "gain_ld": {
+            "mean": 13.81,
+            "sd": 0.28
+          },
+          "gain_full": {
+            "mean": 14.05,
+            "sd": 0.86
+          },
+          "acc_full": {
+            "mean": 92.08,
+            "sd": 0.37
+          },
+          "gain_beq": {
+            "mean": 7.76,
+            "sd": 0.79
+          },
+          "gain_beq_atp": {
+            "mean": 9.4,
+            "sd": 0.75
+          },
+          "gain_sem": {
+            "mean": 8.66,
+            "sd": 0.93
+          },
+          "gain_sem_full": {
+            "mean": 8.5,
+            "sd": 0.99
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 78.55,
+            "sd": 0.5
+          },
+          "ld": {
+            "mean": 92.03,
+            "sd": 0.37
+          },
+          "gain_ld": {
+            "mean": 13.48,
+            "sd": 0.28
+          },
+          "gain_full": {
+            "mean": 13.72,
+            "sd": 0.84
+          },
+          "acc_full": {
+            "mean": 92.26,
+            "sd": 0.37
+          },
+          "gain_beq": {
+            "mean": 7.58,
+            "sd": 0.77
+          },
+          "gain_beq_atp": {
+            "mean": 9.17,
+            "sd": 0.73
+          },
+          "gain_sem": {
+            "mean": 8.45,
+            "sd": 0.91
+          },
+          "gain_sem_full": {
+            "mean": 8.29,
+            "sd": 0.97
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 68.15,
+            "sd": 0.74
+          },
+          "ld": {
+            "mean": 89.63,
+            "sd": 0.74
+          },
+          "gain_ld": {
+            "mean": 21.48,
+            "sd": 1.28
+          },
+          "gain_full": {
+            "mean": 22.72,
+            "sd": 0.43
+          },
+          "acc_full": {
+            "mean": 90.86,
+            "sd": 0.43
+          },
+          "gain_beq": {
+            "mean": -0.74,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 4.2,
+            "sd": 0.43
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.73,
+            "sd": 0.43
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "llama3_1_8b": {
+      "label": "Llama 3.1 8B",
+      "ci95": [
+        0.29,
+        3.0
+      ],
+      "fix_brk_373_runs": [
+        "36/12",
+        "32/12",
+        "33/9"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.081,
+      "sensitivity_3pairs_mean_delta_pp": 0.079,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1242,
+            1246,
+            1242
+          ],
+          "alone": {
+            "mean": 46.62,
+            "sd": 0.29
+          },
+          "ld": {
+            "mean": 48.23,
+            "sd": 0.16
+          },
+          "gain_ld": {
+            "mean": 1.61,
+            "sd": 0.22
+          },
+          "gain_full": {
+            "mean": 5.52,
+            "sd": 0.85
+          },
+          "acc_full": {
+            "mean": 52.15,
+            "sd": 0.73
+          },
+          "gain_beq": {
+            "mean": 0.27,
+            "sd": 0.09
+          },
+          "gain_beq_atp": {
+            "mean": 0.97,
+            "sd": 0.16
+          },
+          "gain_sem": {
+            "mean": 0.27,
+            "sd": 0.09
+          },
+          "gain_sem_full": {
+            "mean": 0.91,
+            "sd": 0.05
+          },
+          "bal_diff": {
+            "mean": 1.27,
+            "sd": 0.21
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            932,
+            936,
+            932
+          ],
+          "alone": {
+            "mean": 48.39,
+            "sd": 0.88
+          },
+          "ld": {
+            "mean": 50.18,
+            "sd": 0.43
+          },
+          "gain_ld": {
+            "mean": 1.79,
+            "sd": 0.45
+          },
+          "gain_full": {
+            "mean": 6.15,
+            "sd": 1.45
+          },
+          "acc_full": {
+            "mean": 54.54,
+            "sd": 0.77
+          },
+          "gain_beq": {
+            "mean": 0.36,
+            "sd": 0.12
+          },
+          "gain_beq_atp": {
+            "mean": 1.07,
+            "sd": 0.22
+          },
+          "gain_sem": {
+            "mean": 0.36,
+            "sd": 0.12
+          },
+          "gain_sem_full": {
+            "mean": 0.79,
+            "sd": 0.27
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            498,
+            499,
+            498
+          ],
+          "alone": {
+            "mean": 65.55,
+            "sd": 0.16
+          },
+          "ld": {
+            "mean": 69.57,
+            "sd": 0.38
+          },
+          "gain_ld": {
+            "mean": 4.01,
+            "sd": 0.54
+          },
+          "gain_full": {
+            "mean": 2.14,
+            "sd": 0.84
+          },
+          "acc_full": {
+            "mean": 67.69,
+            "sd": 0.69
+          },
+          "gain_beq": {
+            "mean": 0.74,
+            "sd": 0.12
+          },
+          "gain_beq_atp": {
+            "mean": 1.47,
+            "sd": 0.12
+          },
+          "gain_sem": {
+            "mean": 0.54,
+            "sd": 0.12
+          },
+          "gain_sem_full": {
+            "mean": 1.2,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            359,
+            360,
+            359
+          ],
+          "alone": {
+            "mean": 71.06,
+            "sd": 0.32
+          },
+          "ld": {
+            "mean": 77.37,
+            "sd": 0.39
+          },
+          "gain_ld": {
+            "mean": 6.31,
+            "sd": 0.65
+          },
+          "gain_full": {
+            "mean": 5.94,
+            "sd": 0.81
+          },
+          "acc_full": {
+            "mean": 76.99,
+            "sd": 0.54
+          },
+          "gain_beq": {
+            "mean": 1.02,
+            "sd": 0.16
+          },
+          "gain_beq_atp": {
+            "mean": 2.04,
+            "sd": 0.16
+          },
+          "gain_sem": {
+            "mean": 0.74,
+            "sd": 0.16
+          },
+          "gain_sem_full": {
+            "mean": 1.58,
+            "sd": 0.16
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            118,
+            118,
+            118
+          ],
+          "alone": {
+            "mean": 20.06,
+            "sd": 0.49
+          },
+          "ld": {
+            "mean": 35.31,
+            "sd": 1.29
+          },
+          "gain_ld": {
+            "mean": 15.25,
+            "sd": 1.47
+          },
+          "gain_full": {
+            "mean": 14.12,
+            "sd": 1.96
+          },
+          "acc_full": {
+            "mean": 34.18,
+            "sd": 1.76
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 3.11,
+            "sd": 0.49
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.85,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            394,
+            395,
+            394
+          ],
+          "alone": {
+            "mean": 73.2,
+            "sd": 0.42
+          },
+          "ld": {
+            "mean": 78.7,
+            "sd": 0.23
+          },
+          "gain_ld": {
+            "mean": 5.5,
+            "sd": 0.59
+          },
+          "gain_full": {
+            "mean": 4.14,
+            "sd": 0.74
+          },
+          "acc_full": {
+            "mean": 77.35,
+            "sd": 0.36
+          },
+          "gain_beq": {
+            "mean": 0.85,
+            "sd": 0.29
+          },
+          "gain_beq_atp": {
+            "mean": 1.78,
+            "sd": 0.26
+          },
+          "gain_sem": {
+            "mean": 0.85,
+            "sd": 0.29
+          },
+          "gain_sem_full": {
+            "mean": 1.61,
+            "sd": 0.29
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            403,
+            405,
+            404
+          ],
+          "alone": {
+            "mean": 71.78,
+            "sd": 0.56
+          },
+          "ld": {
+            "mean": 77.15,
+            "sd": 0.29
+          },
+          "gain_ld": {
+            "mean": 5.36,
+            "sd": 0.58
+          },
+          "gain_full": {
+            "mean": 4.29,
+            "sd": 0.72
+          },
+          "acc_full": {
+            "mean": 76.07,
+            "sd": 0.36
+          },
+          "gain_beq": {
+            "mean": 0.83,
+            "sd": 0.29
+          },
+          "gain_beq_atp": {
+            "mean": 2.97,
+            "sd": 0.5
+          },
+          "gain_sem": {
+            "mean": 0.83,
+            "sd": 0.29
+          },
+          "gain_sem_full": {
+            "mean": 1.57,
+            "sd": 0.29
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            127,
+            128,
+            128
+          ],
+          "alone": {
+            "mean": 19.58,
+            "sd": 1.27
+          },
+          "ld": {
+            "mean": 33.68,
+            "sd": 1.29
+          },
+          "gain_ld": {
+            "mean": 14.1,
+            "sd": 1.39
+          },
+          "gain_full": {
+            "mean": 13.84,
+            "sd": 1.84
+          },
+          "acc_full": {
+            "mean": 33.42,
+            "sd": 1.59
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 6.79,
+            "sd": 0.94
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.78,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "mistral_small_24b": {
+      "label": "Mistral Small 24B",
+      "ci95": [
+        0.65,
+        4.16
+      ],
+      "fix_brk_373_runs": [
+        "34/9",
+        "34/8",
+        "30/6"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.157,
+      "sensitivity_3pairs_mean_delta_pp": 0.13,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 77.48,
+            "sd": 0.5
+          },
+          "ld": {
+            "mean": 79.83,
+            "sd": 0.61
+          },
+          "gain_ld": {
+            "mean": 2.35,
+            "sd": 0.36
+          },
+          "gain_full": {
+            "mean": 1.62,
+            "sd": 1.16
+          },
+          "acc_full": {
+            "mean": 79.1,
+            "sd": 0.93
+          },
+          "gain_beq": {
+            "mean": 0.55,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 0.6,
+            "sd": 0.12
+          },
+          "gain_sem": {
+            "mean": 0.44,
+            "sd": 0.05
+          },
+          "gain_sem_full": {
+            "mean": 0.57,
+            "sd": 0.58
+          },
+          "bal_diff": {
+            "mean": 1.7,
+            "sd": 0.33
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 78.8,
+            "sd": 0.63
+          },
+          "ld": {
+            "mean": 81.13,
+            "sd": 0.63
+          },
+          "gain_ld": {
+            "mean": 2.33,
+            "sd": 0.43
+          },
+          "gain_full": {
+            "mean": 2.16,
+            "sd": 1.27
+          },
+          "acc_full": {
+            "mean": 80.95,
+            "sd": 1.16
+          },
+          "gain_beq": {
+            "mean": 0.76,
+            "sd": 0.06
+          },
+          "gain_beq_atp": {
+            "mean": 0.83,
+            "sd": 0.1
+          },
+          "gain_sem": {
+            "mean": 0.59,
+            "sd": 0.06
+          },
+          "gain_sem_full": {
+            "mean": 1.56,
+            "sd": 0.55
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 82.91,
+            "sd": 0.96
+          },
+          "ld": {
+            "mean": 88.76,
+            "sd": 1.11
+          },
+          "gain_ld": {
+            "mean": 5.85,
+            "sd": 0.89
+          },
+          "gain_full": {
+            "mean": 5.07,
+            "sd": 1.09
+          },
+          "acc_full": {
+            "mean": 87.98,
+            "sd": 1.25
+          },
+          "gain_beq": {
+            "mean": 0.91,
+            "sd": 0.11
+          },
+          "gain_beq_atp": {
+            "mean": 0.78,
+            "sd": 0.19
+          },
+          "gain_sem": {
+            "mean": 0.78,
+            "sd": 0.19
+          },
+          "gain_sem_full": {
+            "mean": 2.34,
+            "sd": 0.52
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 89.99,
+            "sd": 0.82
+          },
+          "ld": {
+            "mean": 96.69,
+            "sd": 0.67
+          },
+          "gain_ld": {
+            "mean": 6.7,
+            "sd": 0.27
+          },
+          "gain_full": {
+            "mean": 6.88,
+            "sd": 0.67
+          },
+          "acc_full": {
+            "mean": 96.87,
+            "sd": 0.56
+          },
+          "gain_beq": {
+            "mean": 1.25,
+            "sd": 0.15
+          },
+          "gain_beq_atp": {
+            "mean": 1.07,
+            "sd": 0.27
+          },
+          "gain_sem": {
+            "mean": 1.07,
+            "sd": 0.27
+          },
+          "gain_sem_full": {
+            "mean": 1.61,
+            "sd": 0.46
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 75.2,
+            "sd": 1.6
+          },
+          "ld": {
+            "mean": 94.13,
+            "sd": 2.01
+          },
+          "gain_ld": {
+            "mean": 18.93,
+            "sd": 0.46
+          },
+          "gain_full": {
+            "mean": 19.47,
+            "sd": 1.22
+          },
+          "acc_full": {
+            "mean": 94.67,
+            "sd": 1.67
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": -0.53,
+            "sd": 0.46
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.87,
+            "sd": 0.46
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 90.2,
+            "sd": 0.65
+          },
+          "ld": {
+            "mean": 96.08,
+            "sd": 0.65
+          },
+          "gain_ld": {
+            "mean": 5.88,
+            "sd": 0.42
+          },
+          "gain_full": {
+            "mean": 5.56,
+            "sd": 1.13
+          },
+          "acc_full": {
+            "mean": 95.75,
+            "sd": 1.11
+          },
+          "gain_beq": {
+            "mean": 1.72,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 1.55,
+            "sd": 0.14
+          },
+          "gain_sem": {
+            "mean": 1.39,
+            "sd": 0.14
+          },
+          "gain_sem_full": {
+            "mean": 1.88,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 90.11,
+            "sd": 0.37
+          },
+          "ld": {
+            "mean": 95.85,
+            "sd": 0.6
+          },
+          "gain_ld": {
+            "mean": 5.74,
+            "sd": 0.41
+          },
+          "gain_full": {
+            "mean": 5.66,
+            "sd": 0.73
+          },
+          "acc_full": {
+            "mean": 95.77,
+            "sd": 0.97
+          },
+          "gain_beq": {
+            "mean": 1.67,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 1.83,
+            "sd": 0.37
+          },
+          "gain_sem": {
+            "mean": 1.36,
+            "sd": 0.14
+          },
+          "gain_sem_full": {
+            "mean": 1.83,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 76.05,
+            "sd": 1.13
+          },
+          "ld": {
+            "mean": 93.58,
+            "sd": 1.54
+          },
+          "gain_ld": {
+            "mean": 17.53,
+            "sd": 0.43
+          },
+          "gain_full": {
+            "mean": 18.77,
+            "sd": 0.43
+          },
+          "acc_full": {
+            "mean": 94.81,
+            "sd": 1.28
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 0.49,
+            "sd": 1.13
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 1.73,
+            "sd": 0.43
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "gemma4_26b": {
+      "label": "Gemma 4 26B",
+      "ci95": [
+        -0.29,
+        2.39
+      ],
+      "fix_brk_373_runs": [
+        "14/2",
+        "14/2",
+        "16/2"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.0,
+      "sensitivity_3pairs_mean_delta_pp": 0.003,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 82.99,
+            "sd": 0.16
+          },
+          "ld": {
+            "mean": 83.99,
+            "sd": 0.3
+          },
+          "gain_ld": {
+            "mean": 0.99,
+            "sd": 0.2
+          },
+          "gain_full": {
+            "mean": 0.68,
+            "sd": 0.37
+          },
+          "acc_full": {
+            "mean": 83.67,
+            "sd": 0.5
+          },
+          "gain_beq": {
+            "mean": 0.1,
+            "sd": 0.09
+          },
+          "gain_beq_atp": {
+            "mean": 0.1,
+            "sd": 0.09
+          },
+          "gain_sem": {
+            "mean": 0.16,
+            "sd": 0.08
+          },
+          "gain_sem_full": {
+            "mean": 0.29,
+            "sd": 0.28
+          },
+          "bal_diff": {
+            "mean": 0.54,
+            "sd": 0.23
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 86.17,
+            "sd": 0.16
+          },
+          "ld": {
+            "mean": 87.1,
+            "sd": 0.24
+          },
+          "gain_ld": {
+            "mean": 0.94,
+            "sd": 0.38
+          },
+          "gain_full": {
+            "mean": 0.97,
+            "sd": 0.79
+          },
+          "acc_full": {
+            "mean": 87.14,
+            "sd": 0.66
+          },
+          "gain_beq": {
+            "mean": 0.14,
+            "sd": 0.12
+          },
+          "gain_beq_atp": {
+            "mean": 0.14,
+            "sd": 0.12
+          },
+          "gain_sem": {
+            "mean": 0.21,
+            "sd": 0.1
+          },
+          "gain_sem_full": {
+            "mean": 1.36,
+            "sd": 0.52
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 88.69,
+            "sd": 0.34
+          },
+          "ld": {
+            "mean": 91.16,
+            "sd": 0.81
+          },
+          "gain_ld": {
+            "mean": 2.47,
+            "sd": 0.49
+          },
+          "gain_full": {
+            "mean": 1.95,
+            "sd": 0.39
+          },
+          "acc_full": {
+            "mean": 90.64,
+            "sd": 0.7
+          },
+          "gain_beq": {
+            "mean": 0.19,
+            "sd": 0.19
+          },
+          "gain_beq_atp": {
+            "mean": 0.0,
+            "sd": 0.19
+          },
+          "gain_sem": {
+            "mean": 0.13,
+            "sd": 0.23
+          },
+          "gain_sem_full": {
+            "mean": -0.06,
+            "sd": 0.49
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 94.01,
+            "sd": 0.31
+          },
+          "ld": {
+            "mean": 97.41,
+            "sd": 0.31
+          },
+          "gain_ld": {
+            "mean": 3.4,
+            "sd": 0.31
+          },
+          "gain_full": {
+            "mean": 3.4,
+            "sd": 0.31
+          },
+          "acc_full": {
+            "mean": 97.41,
+            "sd": 0.31
+          },
+          "gain_beq": {
+            "mean": 0.27,
+            "sd": 0.27
+          },
+          "gain_beq_atp": {
+            "mean": 0.0,
+            "sd": 0.27
+          },
+          "gain_sem": {
+            "mean": 0.18,
+            "sd": 0.31
+          },
+          "gain_sem_full": {
+            "mean": 0.18,
+            "sd": 0.31
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 84.8,
+            "sd": 0.8
+          },
+          "ld": {
+            "mean": 93.33,
+            "sd": 0.46
+          },
+          "gain_ld": {
+            "mean": 8.53,
+            "sd": 0.46
+          },
+          "gain_full": {
+            "mean": 8.53,
+            "sd": 0.46
+          },
+          "acc_full": {
+            "mean": 93.33,
+            "sd": 0.46
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": -0.8,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 93.95,
+            "sd": 0.14
+          },
+          "ld": {
+            "mean": 97.06,
+            "sd": 0.25
+          },
+          "gain_ld": {
+            "mean": 3.1,
+            "sd": 0.28
+          },
+          "gain_full": {
+            "mean": 2.7,
+            "sd": 0.25
+          },
+          "acc_full": {
+            "mean": 96.65,
+            "sd": 0.28
+          },
+          "gain_beq": {
+            "mean": 0.33,
+            "sd": 0.28
+          },
+          "gain_beq_atp": {
+            "mean": 0.08,
+            "sd": 0.28
+          },
+          "gain_sem": {
+            "mean": 0.49,
+            "sd": 0.25
+          },
+          "gain_sem_full": {
+            "mean": 0.49,
+            "sd": 0.25
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 93.86,
+            "sd": 0.14
+          },
+          "ld": {
+            "mean": 96.89,
+            "sd": 0.24
+          },
+          "gain_ld": {
+            "mean": 3.03,
+            "sd": 0.28
+          },
+          "gain_full": {
+            "mean": 2.79,
+            "sd": 0.28
+          },
+          "acc_full": {
+            "mean": 96.65,
+            "sd": 0.24
+          },
+          "gain_beq": {
+            "mean": 0.32,
+            "sd": 0.28
+          },
+          "gain_beq_atp": {
+            "mean": 0.32,
+            "sd": 0.28
+          },
+          "gain_sem": {
+            "mean": 0.48,
+            "sd": 0.24
+          },
+          "gain_sem_full": {
+            "mean": 0.48,
+            "sd": 0.24
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 85.19,
+            "sd": 0.74
+          },
+          "ld": {
+            "mean": 93.09,
+            "sd": 0.43
+          },
+          "gain_ld": {
+            "mean": 7.9,
+            "sd": 0.43
+          },
+          "gain_full": {
+            "mean": 8.4,
+            "sd": 0.43
+          },
+          "acc_full": {
+            "mean": 93.58,
+            "sd": 0.43
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "llama3_3_70b": {
+      "label": "Llama 3.3 70B",
+      "ci95": [
+        -1.39,
+        2.16
+      ],
+      "fix_brk_373_runs": [
+        "25/0",
+        "28/0",
+        "25/0"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.0,
+      "sensitivity_3pairs_mean_delta_pp": 0.003,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 83.12,
+            "sd": 0.2
+          },
+          "ld": {
+            "mean": 83.44,
+            "sd": 0.09
+          },
+          "gain_ld": {
+            "mean": 0.31,
+            "sd": 0.21
+          },
+          "gain_full": {
+            "mean": -1.8,
+            "sd": 0.72
+          },
+          "acc_full": {
+            "mean": 81.32,
+            "sd": 0.53
+          },
+          "gain_beq": {
+            "mean": 0.73,
+            "sd": 0.12
+          },
+          "gain_beq_atp": {
+            "mean": 0.84,
+            "sd": 0.09
+          },
+          "gain_sem": {
+            "mean": 0.52,
+            "sd": 0.16
+          },
+          "gain_sem_full": {
+            "mean": -0.31,
+            "sd": 0.21
+          },
+          "bal_diff": {
+            "mean": -0.15,
+            "sd": 0.23
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 86.03,
+            "sd": 0.38
+          },
+          "ld": {
+            "mean": 86.27,
+            "sd": 0.16
+          },
+          "gain_ld": {
+            "mean": 0.24,
+            "sd": 0.32
+          },
+          "gain_full": {
+            "mean": -2.4,
+            "sd": 0.94
+          },
+          "acc_full": {
+            "mean": 83.63,
+            "sd": 0.58
+          },
+          "gain_beq": {
+            "mean": 0.97,
+            "sd": 0.16
+          },
+          "gain_beq_atp": {
+            "mean": 1.11,
+            "sd": 0.12
+          },
+          "gain_sem": {
+            "mean": 0.7,
+            "sd": 0.22
+          },
+          "gain_sem_full": {
+            "mean": 0.76,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 85.51,
+            "sd": 0.3
+          },
+          "ld": {
+            "mean": 86.29,
+            "sd": 0.3
+          },
+          "gain_ld": {
+            "mean": 0.78,
+            "sd": 0.52
+          },
+          "gain_full": {
+            "mean": 2.27,
+            "sd": 0.79
+          },
+          "acc_full": {
+            "mean": 87.78,
+            "sd": 0.6
+          },
+          "gain_beq": {
+            "mean": 1.62,
+            "sd": 0.3
+          },
+          "gain_beq_atp": {
+            "mean": 1.62,
+            "sd": 0.3
+          },
+          "gain_sem": {
+            "mean": 1.3,
+            "sd": 0.41
+          },
+          "gain_sem_full": {
+            "mean": -0.58,
+            "sd": 0.52
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 90.62,
+            "sd": 0.46
+          },
+          "ld": {
+            "mean": 97.59,
+            "sd": 0.0
+          },
+          "gain_ld": {
+            "mean": 6.97,
+            "sd": 0.46
+          },
+          "gain_full": {
+            "mean": 6.97,
+            "sd": 0.46
+          },
+          "acc_full": {
+            "mean": 97.59,
+            "sd": 0.0
+          },
+          "gain_beq": {
+            "mean": 2.14,
+            "sd": 0.27
+          },
+          "gain_beq_atp": {
+            "mean": 2.14,
+            "sd": 0.27
+          },
+          "gain_sem": {
+            "mean": 1.7,
+            "sd": 0.41
+          },
+          "gain_sem_full": {
+            "mean": 2.14,
+            "sd": 0.46
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 83.73,
+            "sd": 0.46
+          },
+          "ld": {
+            "mean": 96.0,
+            "sd": 0.0
+          },
+          "gain_ld": {
+            "mean": 12.27,
+            "sd": 0.46
+          },
+          "gain_full": {
+            "mean": 12.27,
+            "sd": 0.46
+          },
+          "acc_full": {
+            "mean": 96.0,
+            "sd": 0.0
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -0.8,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 90.6,
+            "sd": 0.57
+          },
+          "ld": {
+            "mean": 95.1,
+            "sd": 0.0
+          },
+          "gain_ld": {
+            "mean": 4.49,
+            "sd": 0.57
+          },
+          "gain_full": {
+            "mean": 4.58,
+            "sd": 0.71
+          },
+          "acc_full": {
+            "mean": 95.18,
+            "sd": 0.14
+          },
+          "gain_beq": {
+            "mean": 2.29,
+            "sd": 0.37
+          },
+          "gain_beq_atp": {
+            "mean": 2.29,
+            "sd": 0.37
+          },
+          "gain_sem": {
+            "mean": 1.63,
+            "sd": 0.51
+          },
+          "gain_sem_full": {
+            "mean": 2.04,
+            "sd": 0.57
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 90.51,
+            "sd": 0.5
+          },
+          "ld": {
+            "mean": 94.9,
+            "sd": 0.14
+          },
+          "gain_ld": {
+            "mean": 4.39,
+            "sd": 0.55
+          },
+          "gain_full": {
+            "mean": 4.7,
+            "sd": 0.73
+          },
+          "acc_full": {
+            "mean": 95.22,
+            "sd": 0.24
+          },
+          "gain_beq": {
+            "mean": 2.23,
+            "sd": 0.37
+          },
+          "gain_beq_atp": {
+            "mean": 2.55,
+            "sd": 0.28
+          },
+          "gain_sem": {
+            "mean": 1.59,
+            "sd": 0.5
+          },
+          "gain_sem_full": {
+            "mean": 1.99,
+            "sd": 0.55
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 83.95,
+            "sd": 0.86
+          },
+          "ld": {
+            "mean": 95.31,
+            "sd": 0.43
+          },
+          "gain_ld": {
+            "mean": 11.36,
+            "sd": 0.43
+          },
+          "gain_full": {
+            "mean": 12.1,
+            "sd": 1.13
+          },
+          "acc_full": {
+            "mean": 96.05,
+            "sd": 0.43
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": 0.99,
+            "sd": 0.43
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -0.74,
+            "sd": 0.0
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "qwen2_5_72b": {
+      "label": "Qwen 2.5 72B",
+      "ci95": [
+        0.52,
+        3.87
+      ],
+      "fix_brk_373_runs": [
+        "30/1",
+        "37/0",
+        "35/1"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.157,
+      "sensitivity_3pairs_mean_delta_pp": 0.105,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 80.3,
+            "sd": 0.4
+          },
+          "ld": {
+            "mean": 82.39,
+            "sd": 0.52
+          },
+          "gain_ld": {
+            "mean": 2.09,
+            "sd": 0.39
+          },
+          "gain_full": {
+            "mean": -0.84,
+            "sd": 0.28
+          },
+          "acc_full": {
+            "mean": 79.47,
+            "sd": 0.14
+          },
+          "gain_beq": {
+            "mean": 0.78,
+            "sd": 0.08
+          },
+          "gain_beq_atp": {
+            "mean": 0.97,
+            "sd": 0.05
+          },
+          "gain_sem": {
+            "mean": 0.76,
+            "sd": 0.09
+          },
+          "gain_sem_full": {
+            "mean": -0.21,
+            "sd": 0.12
+          },
+          "bal_diff": {
+            "mean": 1.86,
+            "sd": 0.38
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 81.86,
+            "sd": 0.31
+          },
+          "ld": {
+            "mean": 83.39,
+            "sd": 0.32
+          },
+          "gain_ld": {
+            "mean": 1.53,
+            "sd": 0.37
+          },
+          "gain_full": {
+            "mean": -1.67,
+            "sd": 0.1
+          },
+          "acc_full": {
+            "mean": 80.19,
+            "sd": 0.28
+          },
+          "gain_beq": {
+            "mean": 1.04,
+            "sd": 0.1
+          },
+          "gain_beq_atp": {
+            "mean": 1.29,
+            "sd": 0.06
+          },
+          "gain_sem": {
+            "mean": 1.01,
+            "sd": 0.12
+          },
+          "gain_sem_full": {
+            "mean": -0.21,
+            "sd": 0.28
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 82.39,
+            "sd": 0.49
+          },
+          "ld": {
+            "mean": 87.59,
+            "sd": 1.07
+          },
+          "gain_ld": {
+            "mean": 5.2,
+            "sd": 0.96
+          },
+          "gain_full": {
+            "mean": 5.52,
+            "sd": 0.3
+          },
+          "acc_full": {
+            "mean": 87.91,
+            "sd": 0.52
+          },
+          "gain_beq": {
+            "mean": 1.36,
+            "sd": 0.19
+          },
+          "gain_beq_atp": {
+            "mean": 1.43,
+            "sd": 0.11
+          },
+          "gain_sem": {
+            "mean": 1.3,
+            "sd": 0.23
+          },
+          "gain_sem_full": {
+            "mean": 0.32,
+            "sd": 0.23
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 88.03,
+            "sd": 0.82
+          },
+          "ld": {
+            "mean": 96.96,
+            "sd": 0.41
+          },
+          "gain_ld": {
+            "mean": 8.94,
+            "sd": 1.08
+          },
+          "gain_full": {
+            "mean": 8.4,
+            "sd": 0.67
+          },
+          "acc_full": {
+            "mean": 96.43,
+            "sd": 0.15
+          },
+          "gain_beq": {
+            "mean": 1.88,
+            "sd": 0.27
+          },
+          "gain_beq_atp": {
+            "mean": 1.97,
+            "sd": 0.15
+          },
+          "gain_sem": {
+            "mean": 1.79,
+            "sd": 0.31
+          },
+          "gain_sem_full": {
+            "mean": 1.7,
+            "sd": 0.41
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 73.87,
+            "sd": 1.22
+          },
+          "ld": {
+            "mean": 92.53,
+            "sd": 1.22
+          },
+          "gain_ld": {
+            "mean": 18.67,
+            "sd": 2.31
+          },
+          "gain_full": {
+            "mean": 17.07,
+            "sd": 0.92
+          },
+          "acc_full": {
+            "mean": 90.93,
+            "sd": 0.46
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.8
+          },
+          "gain_beq_atp": {
+            "mean": 0.27,
+            "sd": 0.92
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -0.8,
+            "sd": 0.8
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 87.58,
+            "sd": 0.75
+          },
+          "ld": {
+            "mean": 95.59,
+            "sd": 0.49
+          },
+          "gain_ld": {
+            "mean": 8.01,
+            "sd": 1.02
+          },
+          "gain_full": {
+            "mean": 7.43,
+            "sd": 0.62
+          },
+          "acc_full": {
+            "mean": 95.02,
+            "sd": 0.14
+          },
+          "gain_beq": {
+            "mean": 2.45,
+            "sd": 0.25
+          },
+          "gain_beq_atp": {
+            "mean": 2.53,
+            "sd": 0.14
+          },
+          "gain_sem": {
+            "mean": 2.37,
+            "sd": 0.28
+          },
+          "gain_sem_full": {
+            "mean": 2.29,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 87.4,
+            "sd": 0.73
+          },
+          "ld": {
+            "mean": 95.22,
+            "sd": 0.48
+          },
+          "gain_ld": {
+            "mean": 7.81,
+            "sd": 1.0
+          },
+          "gain_full": {
+            "mean": 7.34,
+            "sd": 0.6
+          },
+          "acc_full": {
+            "mean": 94.74,
+            "sd": 0.24
+          },
+          "gain_beq": {
+            "mean": 2.39,
+            "sd": 0.24
+          },
+          "gain_beq_atp": {
+            "mean": 2.95,
+            "sd": 0.14
+          },
+          "gain_sem": {
+            "mean": 2.31,
+            "sd": 0.28
+          },
+          "gain_sem_full": {
+            "mean": 2.23,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 74.32,
+            "sd": 1.13
+          },
+          "ld": {
+            "mean": 91.6,
+            "sd": 1.13
+          },
+          "gain_ld": {
+            "mean": 17.28,
+            "sd": 2.14
+          },
+          "gain_full": {
+            "mean": 16.05,
+            "sd": 1.13
+          },
+          "acc_full": {
+            "mean": 90.37,
+            "sd": 0.74
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.74
+          },
+          "gain_beq_atp": {
+            "mean": 1.73,
+            "sd": 0.86
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": -0.74,
+            "sd": 0.74
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "qwen3_235b": {
+      "label": "Qwen3 235B-A22B",
+      "ci95": [
+        -0.06,
+        2.23
+      ],
+      "fix_brk_373_runs": [
+        "15/2",
+        "17/3",
+        "13/1"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.0,
+      "sensitivity_3pairs_mean_delta_pp": 0.0,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 84.46,
+            "sd": 0.7
+          },
+          "ld": {
+            "mean": 85.4,
+            "sd": 0.63
+          },
+          "gain_ld": {
+            "mean": 0.94,
+            "sd": 0.27
+          },
+          "gain_full": {
+            "mean": -0.44,
+            "sd": 0.8
+          },
+          "acc_full": {
+            "mean": 84.01,
+            "sd": 0.28
+          },
+          "gain_beq": {
+            "mean": 0.42,
+            "sd": 0.12
+          },
+          "gain_beq_atp": {
+            "mean": 0.37,
+            "sd": 0.16
+          },
+          "gain_sem": {
+            "mean": 0.42,
+            "sd": 0.12
+          },
+          "gain_sem_full": {
+            "mean": 0.08,
+            "sd": 0.08
+          },
+          "bal_diff": {
+            "mean": 0.82,
+            "sd": 0.23
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 86.86,
+            "sd": 0.63
+          },
+          "ld": {
+            "mean": 87.31,
+            "sd": 0.77
+          },
+          "gain_ld": {
+            "mean": 0.45,
+            "sd": 0.51
+          },
+          "gain_full": {
+            "mean": -1.11,
+            "sd": 0.69
+          },
+          "acc_full": {
+            "mean": 85.75,
+            "sd": 0.54
+          },
+          "gain_beq": {
+            "mean": 0.56,
+            "sd": 0.16
+          },
+          "gain_beq_atp": {
+            "mean": 0.49,
+            "sd": 0.22
+          },
+          "gain_sem": {
+            "mean": 0.56,
+            "sd": 0.16
+          },
+          "gain_sem_full": {
+            "mean": -0.07,
+            "sd": 0.24
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 87.65,
+            "sd": 0.3
+          },
+          "ld": {
+            "mean": 89.99,
+            "sd": 0.41
+          },
+          "gain_ld": {
+            "mean": 2.34,
+            "sd": 0.68
+          },
+          "gain_full": {
+            "mean": 2.01,
+            "sd": 0.56
+          },
+          "acc_full": {
+            "mean": 89.67,
+            "sd": 0.58
+          },
+          "gain_beq": {
+            "mean": 0.39,
+            "sd": 0.19
+          },
+          "gain_beq_atp": {
+            "mean": 0.19,
+            "sd": 0.19
+          },
+          "gain_sem": {
+            "mean": 0.39,
+            "sd": 0.19
+          },
+          "gain_sem_full": {
+            "mean": 0.26,
+            "sd": 0.63
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 94.28,
+            "sd": 0.56
+          },
+          "ld": {
+            "mean": 97.77,
+            "sd": 0.31
+          },
+          "gain_ld": {
+            "mean": 3.49,
+            "sd": 0.27
+          },
+          "gain_full": {
+            "mean": 3.4,
+            "sd": 0.31
+          },
+          "acc_full": {
+            "mean": 97.68,
+            "sd": 0.41
+          },
+          "gain_beq": {
+            "mean": 0.54,
+            "sd": 0.27
+          },
+          "gain_beq_atp": {
+            "mean": 0.27,
+            "sd": 0.27
+          },
+          "gain_sem": {
+            "mean": 0.45,
+            "sd": 0.15
+          },
+          "gain_sem_full": {
+            "mean": 0.71,
+            "sd": 0.15
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 85.6,
+            "sd": 1.39
+          },
+          "ld": {
+            "mean": 94.13,
+            "sd": 0.92
+          },
+          "gain_ld": {
+            "mean": 8.53,
+            "sd": 0.46
+          },
+          "gain_full": {
+            "mean": 8.27,
+            "sd": 0.46
+          },
+          "acc_full": {
+            "mean": 93.87,
+            "sd": 1.22
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": -0.8,
+            "sd": 0.0
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.53,
+            "sd": 0.46
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 93.87,
+            "sd": 0.74
+          },
+          "ld": {
+            "mean": 97.06,
+            "sd": 0.25
+          },
+          "gain_ld": {
+            "mean": 3.19,
+            "sd": 0.49
+          },
+          "gain_full": {
+            "mean": 3.35,
+            "sd": 0.37
+          },
+          "acc_full": {
+            "mean": 97.22,
+            "sd": 0.37
+          },
+          "gain_beq": {
+            "mean": 1.31,
+            "sd": 0.37
+          },
+          "gain_beq_atp": {
+            "mean": 1.06,
+            "sd": 0.37
+          },
+          "gain_sem": {
+            "mean": 1.31,
+            "sd": 0.37
+          },
+          "gain_sem_full": {
+            "mean": 1.31,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 93.94,
+            "sd": 0.84
+          },
+          "ld": {
+            "mean": 97.05,
+            "sd": 0.37
+          },
+          "gain_ld": {
+            "mean": 3.11,
+            "sd": 0.48
+          },
+          "gain_full": {
+            "mean": 3.35,
+            "sd": 0.48
+          },
+          "acc_full": {
+            "mean": 97.29,
+            "sd": 0.37
+          },
+          "gain_beq": {
+            "mean": 1.28,
+            "sd": 0.37
+          },
+          "gain_beq_atp": {
+            "mean": 1.12,
+            "sd": 0.5
+          },
+          "gain_sem": {
+            "mean": 1.28,
+            "sd": 0.37
+          },
+          "gain_sem_full": {
+            "mean": 1.28,
+            "sd": 0.37
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 86.42,
+            "sd": 1.54
+          },
+          "ld": {
+            "mean": 94.32,
+            "sd": 1.13
+          },
+          "gain_ld": {
+            "mean": 7.9,
+            "sd": 0.43
+          },
+          "gain_full": {
+            "mean": 7.9,
+            "sd": 0.86
+          },
+          "acc_full": {
+            "mean": 94.32,
+            "sd": 1.13
+          },
+          "gain_beq": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_beq_atp": {
+            "mean": -0.49,
+            "sd": 0.43
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.49,
+            "sd": 0.43
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    },
+    "deepseek_v3_2": {
+      "label": "DeepSeek V3.2",
+      "ci95": [
+        -0.74,
+        0.73
+      ],
+      "fix_brk_373_runs": [
+        "4/5",
+        "11/4",
+        "12/2"
+      ],
+      "sensitivity_3pairs_max_run_delta_pp": 0.0,
+      "sensitivity_3pairs_mean_delta_pp": 0.004,
+      "subsets": {
+        "all_1276": {
+          "runs_n": [
+            1276,
+            1276,
+            1276
+          ],
+          "alone": {
+            "mean": 86.78,
+            "sd": 0.39
+          },
+          "ld": {
+            "mean": 86.81,
+            "sd": 0.55
+          },
+          "gain_ld": {
+            "mean": 0.03,
+            "sd": 0.77
+          },
+          "gain_full": {
+            "mean": -1.1,
+            "sd": 0.51
+          },
+          "acc_full": {
+            "mean": 85.68,
+            "sd": 0.46
+          },
+          "gain_beq": {
+            "mean": 0.13,
+            "sd": 0.36
+          },
+          "gain_beq_atp": {
+            "mean": 0.13,
+            "sd": 0.36
+          },
+          "gain_sem": {
+            "mean": 0.08,
+            "sd": 0.21
+          },
+          "gain_sem_full": {
+            "mean": 0.1,
+            "sd": 0.32
+          },
+          "bal_diff": {
+            "mean": -0.13,
+            "sd": 0.91
+          }
+        },
+        "ref_conf_959": {
+          "runs_n": [
+            959,
+            959,
+            959
+          ],
+          "alone": {
+            "mean": 90.13,
+            "sd": 0.26
+          },
+          "ld": {
+            "mean": 89.57,
+            "sd": 0.21
+          },
+          "gain_ld": {
+            "mean": -0.56,
+            "sd": 0.42
+          },
+          "gain_full": {
+            "mean": -1.74,
+            "sd": 0.47
+          },
+          "acc_full": {
+            "mean": 88.39,
+            "sd": 0.39
+          },
+          "gain_beq": {
+            "mean": 0.03,
+            "sd": 0.43
+          },
+          "gain_beq_atp": {
+            "mean": 0.03,
+            "sd": 0.43
+          },
+          "gain_sem": {
+            "mean": 0.1,
+            "sd": 0.28
+          },
+          "gain_sem_full": {
+            "mean": -0.1,
+            "sd": 0.48
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_513": {
+          "runs_n": [
+            513,
+            513,
+            513
+          ],
+          "alone": {
+            "mean": 89.15,
+            "sd": 1.0
+          },
+          "ld": {
+            "mean": 89.21,
+            "sd": 1.07
+          },
+          "gain_ld": {
+            "mean": 0.06,
+            "sd": 1.92
+          },
+          "gain_full": {
+            "mean": -0.58,
+            "sd": 1.52
+          },
+          "acc_full": {
+            "mean": 88.56,
+            "sd": 0.68
+          },
+          "gain_beq": {
+            "mean": 0.19,
+            "sd": 0.7
+          },
+          "gain_beq_atp": {
+            "mean": 0.19,
+            "sd": 0.7
+          },
+          "gain_sem": {
+            "mean": 0.06,
+            "sd": 0.23
+          },
+          "gain_sem_full": {
+            "mean": -0.32,
+            "sd": 1.11
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_373": {
+          "runs_n": [
+            373,
+            373,
+            373
+          ],
+          "alone": {
+            "mean": 95.26,
+            "sd": 1.32
+          },
+          "ld": {
+            "mean": 96.69,
+            "sd": 0.56
+          },
+          "gain_ld": {
+            "mean": 1.43,
+            "sd": 1.52
+          },
+          "gain_full": {
+            "mean": 1.43,
+            "sd": 1.52
+          },
+          "acc_full": {
+            "mean": 96.69,
+            "sd": 0.56
+          },
+          "gain_beq": {
+            "mean": 0.27,
+            "sd": 0.97
+          },
+          "gain_beq_atp": {
+            "mean": 0.27,
+            "sd": 0.97
+          },
+          "gain_sem": {
+            "mean": 0.09,
+            "sd": 0.31
+          },
+          "gain_sem_full": {
+            "mean": 0.09,
+            "sd": 0.56
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "ld_125": {
+          "runs_n": [
+            125,
+            125,
+            125
+          ],
+          "alone": {
+            "mean": 91.47,
+            "sd": 2.01
+          },
+          "ld": {
+            "mean": 94.67,
+            "sd": 0.46
+          },
+          "gain_ld": {
+            "mean": 3.2,
+            "sd": 2.4
+          },
+          "gain_full": {
+            "mean": 3.2,
+            "sd": 2.4
+          },
+          "acc_full": {
+            "mean": 94.67,
+            "sd": 0.46
+          },
+          "gain_beq": {
+            "mean": -0.27,
+            "sd": 0.92
+          },
+          "gain_beq_atp": {
+            "mean": -0.27,
+            "sd": 0.92
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.27,
+            "sd": 0.46
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_408": {
+          "runs_n": [
+            408,
+            408,
+            408
+          ],
+          "alone": {
+            "mean": 94.53,
+            "sd": 0.93
+          },
+          "ld": {
+            "mean": 95.59,
+            "sd": 0.25
+          },
+          "gain_ld": {
+            "mean": 1.06,
+            "sd": 1.16
+          },
+          "gain_full": {
+            "mean": 0.98,
+            "sd": 1.23
+          },
+          "acc_full": {
+            "mean": 95.51,
+            "sd": 0.51
+          },
+          "gain_beq": {
+            "mean": 0.41,
+            "sd": 1.13
+          },
+          "gain_beq_atp": {
+            "mean": 0.41,
+            "sd": 1.13
+          },
+          "gain_sem": {
+            "mean": 0.25,
+            "sd": 0.65
+          },
+          "gain_sem_full": {
+            "mean": -0.0,
+            "sd": 0.88
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "union_418": {
+          "runs_n": [
+            418,
+            418,
+            418
+          ],
+          "alone": {
+            "mean": 94.66,
+            "sd": 0.91
+          },
+          "ld": {
+            "mean": 95.69,
+            "sd": 0.24
+          },
+          "gain_ld": {
+            "mean": 1.04,
+            "sd": 1.13
+          },
+          "gain_full": {
+            "mean": 0.88,
+            "sd": 1.2
+          },
+          "acc_full": {
+            "mean": 95.53,
+            "sd": 0.6
+          },
+          "gain_beq": {
+            "mean": 0.4,
+            "sd": 1.1
+          },
+          "gain_beq_atp": {
+            "mean": 0.4,
+            "sd": 1.1
+          },
+          "gain_sem": {
+            "mean": 0.24,
+            "sd": 0.63
+          },
+          "gain_sem_full": {
+            "mean": 0.0,
+            "sd": 0.86
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "refsep_135": {
+          "runs_n": [
+            135,
+            135,
+            135
+          ],
+          "alone": {
+            "mean": 92.1,
+            "sd": 1.86
+          },
+          "ld": {
+            "mean": 95.06,
+            "sd": 0.43
+          },
+          "gain_ld": {
+            "mean": 2.96,
+            "sd": 2.22
+          },
+          "gain_full": {
+            "mean": 2.72,
+            "sd": 2.26
+          },
+          "acc_full": {
+            "mean": 94.81,
+            "sd": 0.74
+          },
+          "gain_beq": {
+            "mean": -0.25,
+            "sd": 0.86
+          },
+          "gain_beq_atp": {
+            "mean": -0.25,
+            "sd": 0.86
+          },
+          "gain_sem": {
+            "mean": 0.0,
+            "sd": 0.0
+          },
+          "gain_sem_full": {
+            "mean": 0.25,
+            "sd": 0.43
+          },
+          "bal_diff": {
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        }
+      }
+    }
+  },
+  "valid_confirm": {
+    "gemma3_4b": {
+      "label": "Gemma 3 4B",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 73.53,
+        "sd": 0.52
+      },
+      "proved_only": {
+        "mean": 79.81,
+        "sd": 0.6
+      },
+      "gain": {
+        "mean": 6.27,
+        "sd": 0.08
+      },
+      "on_proved": {
+        "mean": 17.56,
+        "sd": 0.22
+      },
+      "bal_diff": {
+        "mean": 8.47,
+        "sd": 0.06
+      },
+      "full": {
+        "mean": 79.49,
+        "sd": 0.76
+      },
+      "proved_notice": {
+        "mean": 79.49,
+        "sd": 0.65
+      },
+      "ref_conf_gain": {
+        "mean": 8.84,
+        "sd": 0.12
+      }
+    },
+    "llama3_1_8b": {
+      "label": "Llama 3.1 8B",
+      "runs_n": [
+        711,
+        712,
+        710
+      ],
+      "alone": {
+        "mean": 43.98,
+        "sd": 0.04
+      },
+      "proved_only": {
+        "mean": 47.26,
+        "sd": 0.37
+      },
+      "gain": {
+        "mean": 3.28,
+        "sd": 0.41
+      },
+      "on_proved": {
+        "mean": 9.12,
+        "sd": 1.11
+      },
+      "bal_diff": {
+        "mean": 3.43,
+        "sd": 0.34
+      },
+      "full": {
+        "mean": 50.35,
+        "sd": 0.9
+      },
+      "proved_notice": {
+        "mean": 51.29,
+        "sd": 0.84
+      },
+      "ref_conf_gain": {
+        "mean": 4.27,
+        "sd": 0.24
+      }
+    },
+    "mistral_small_24b": {
+      "label": "Mistral Small 24B",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 77.11,
+        "sd": 0.76
+      },
+      "proved_only": {
+        "mean": 79.72,
+        "sd": 0.7
+      },
+      "gain": {
+        "mean": 2.61,
+        "sd": 0.55
+      },
+      "on_proved": {
+        "mean": 7.31,
+        "sd": 1.54
+      },
+      "bal_diff": {
+        "mean": 3.36,
+        "sd": 0.46
+      },
+      "full": {
+        "mean": 80.17,
+        "sd": 1.03
+      },
+      "proved_notice": {
+        "mean": 81.68,
+        "sd": 0.52
+      },
+      "ref_conf_gain": {
+        "mean": 3.81,
+        "sd": 0.72
+      }
+    },
+    "gemma4_26b": {
+      "label": "Gemma 4 26B",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 87.09,
+        "sd": 0.14
+      },
+      "proved_only": {
+        "mean": 89.01,
+        "sd": 0.36
+      },
+      "gain": {
+        "mean": 1.92,
+        "sd": 0.36
+      },
+      "on_proved": {
+        "mean": 5.38,
+        "sd": 1.02
+      },
+      "bal_diff": {
+        "mean": 1.41,
+        "sd": 0.51
+      },
+      "full": {
+        "mean": 88.74,
+        "sd": 0.36
+      },
+      "proved_notice": {
+        "mean": 89.74,
+        "sd": 0.35
+      },
+      "ref_conf_gain": {
+        "mean": 2.24,
+        "sd": 0.41
+      }
+    },
+    "llama3_3_70b": {
+      "label": "Llama 3.3 70B",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 84.2,
+        "sd": 0.27
+      },
+      "proved_only": {
+        "mean": 86.36,
+        "sd": 0.29
+      },
+      "gain": {
+        "mean": 2.15,
+        "sd": 0.21
+      },
+      "on_proved": {
+        "mean": 6.03,
+        "sd": 0.59
+      },
+      "bal_diff": {
+        "mean": 3.39,
+        "sd": 0.21
+      },
+      "full": {
+        "mean": 85.39,
+        "sd": 0.08
+      },
+      "proved_notice": {
+        "mean": 85.44,
+        "sd": 0.27
+      },
+      "ref_conf_gain": {
+        "mean": 3.13,
+        "sd": 0.31
+      }
+    },
+    "qwen2_5_72b": {
+      "label": "Qwen 2.5 72B",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 83.29,
+        "sd": 0.52
+      },
+      "proved_only": {
+        "mean": 85.21,
+        "sd": 0.76
+      },
+      "gain": {
+        "mean": 1.92,
+        "sd": 0.24
+      },
+      "on_proved": {
+        "mean": 5.38,
+        "sd": 0.67
+      },
+      "bal_diff": {
+        "mean": 2.37,
+        "sd": 0.1
+      },
+      "full": {
+        "mean": 85.12,
+        "sd": 0.21
+      },
+      "proved_notice": {
+        "mean": 85.62,
+        "sd": 0.29
+      },
+      "ref_conf_gain": {
+        "mean": 2.24,
+        "sd": 0.41
+      }
+    },
+    "qwen3_235b": {
+      "label": "Qwen3 235B-A22B",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 87.55,
+        "sd": 0.08
+      },
+      "proved_only": {
+        "mean": 88.55,
+        "sd": 0.29
+      },
+      "gain": {
+        "mean": 1.01,
+        "sd": 0.21
+      },
+      "on_proved": {
+        "mean": 2.82,
+        "sd": 0.59
+      },
+      "bal_diff": {
+        "mean": 1.13,
+        "sd": 0.1
+      },
+      "full": {
+        "mean": 88.74,
+        "sd": 0.5
+      },
+      "proved_notice": {
+        "mean": 88.55,
+        "sd": 0.4
+      },
+      "ref_conf_gain": {
+        "mean": 1.5,
+        "sd": 0.42
+      }
+    },
+    "deepseek_v3_2": {
+      "label": "DeepSeek V3.2",
+      "runs_n": [
+        728,
+        728,
+        728
+      ],
+      "alone": {
+        "mean": 88.51,
+        "sd": 0.57
+      },
+      "proved_only": {
+        "mean": 89.88,
+        "sd": 0.29
+      },
+      "gain": {
+        "mean": 1.37,
+        "sd": 0.36
+      },
+      "on_proved": {
+        "mean": 3.85,
+        "sd": 1.02
+      },
+      "bal_diff": {
+        "mean": 1.54,
+        "sd": 0.51
+      },
+      "full": {
+        "mean": 89.29,
+        "sd": 0.36
+      },
+      "proved_notice": {
+        "mean": 89.61,
+        "sd": 0.08
+      },
+      "ref_conf_gain": {
+        "mean": 1.63,
+        "sd": 0.35
+      }
+    }
+  },
+  "mech_valid_confirm_full_8m": {
+    "_total": {
+      "fix": 1315,
+      "brk": 837,
+      "net": 478
+    },
+    "A side false / vacuous": {
+      "pairs": 48,
+      "evals": 1145,
+      "fix": 129,
+      "brk": 9,
+      "net": 120,
+      "net_pp": 10.48
+    },
+    "Equivalence proved": {
+      "pairs": 137,
+      "evals": 3287,
+      "fix": 301,
+      "brk": 10,
+      "net": 291,
+      "net_pp": 8.85
+    },
+    "Nothing": {
+      "pairs": 384,
+      "evals": 9184,
+      "fix": 612,
+      "brk": 465,
+      "net": 147,
+      "net_pp": 1.6
+    },
+    "One-way + unresolved R": {
+      "pairs": 12,
+      "evals": 287,
+      "fix": 28,
+      "brk": 29,
+      "net": -1,
+      "net_pp": -0.35
+    },
+    "One-way implication only": {
+      "pairs": 55,
+      "evals": 1317,
+      "fix": 108,
+      "brk": 99,
+      "net": 9,
+      "net_pp": 0.68
+    },
+    "Unresolved R only": {
+      "pairs": 92,
+      "evals": 2201,
+      "fix": 137,
+      "brk": 225,
+      "net": -88,
+      "net_pp": -4.0
+    }
+  },
+  "mech_test_po_completed": {
+    "_total": {
+      "fix": 943,
+      "brk": 450,
+      "net": 493
+    },
+    "contract_sep_only": {
+      "pairs": 24,
+      "evals": 570,
+      "fix": 99,
+      "brk": 20,
+      "net": 79,
+      "net_pp": 13.86
+    },
+    "equiv": {
+      "pairs": 248,
+      "evals": 5932,
+      "fix": 215,
+      "brk": 32,
+      "net": 183,
+      "net_pp": 3.08
+    },
+    "nothing": {
+      "pairs": 763,
+      "evals": 18258,
+      "fix": 0,
+      "brk": 0,
+      "net": 0,
+      "net_pp": 0.0
+    },
+    "oneway_no_r": {
+      "pairs": 97,
+      "evals": 2325,
+      "fix": 169,
+      "brk": 251,
+      "net": -82,
+      "net_pp": -3.53
+    },
+    "oneway_with_r": {
+      "pairs": 60,
+      "evals": 1439,
+      "fix": 207,
+      "brk": 95,
+      "net": 112,
+      "net_pp": 7.78
+    },
+    "refvac_l1": {
+      "pairs": 84,
+      "evals": 2002,
+      "fix": 253,
+      "brk": 52,
+      "net": 201,
+      "net_pp": 10.04
+    }
+  },
+  "mech_test_full_completed": {
+    "_total": {
+      "fix": 2253,
+      "brk": 1893,
+      "net": 360
+    },
+    "A side false / vacuous": {
+      "pairs": 84,
+      "evals": 2002,
+      "fix": 256,
+      "brk": 52,
+      "net": 204,
+      "net_pp": 10.19
+    },
+    "Equivalence proved": {
+      "pairs": 248,
+      "evals": 5932,
+      "fix": 215,
+      "brk": 32,
+      "net": 183,
+      "net_pp": 3.08
+    },
+    "Nothing": {
+      "pairs": 595,
+      "evals": 14222,
+      "fix": 1038,
+      "brk": 810,
+      "net": 228,
+      "net_pp": 1.6
+    },
+    "One-way + unresolved R": {
+      "pairs": 60,
+      "evals": 1439,
+      "fix": 238,
+      "brk": 163,
+      "net": 75,
+      "net_pp": 5.21
+    },
+    "One-way implication only": {
+      "pairs": 97,
+      "evals": 2325,
+      "fix": 169,
+      "brk": 248,
+      "net": -79,
+      "net_pp": -3.4
+    },
+    "Unresolved R only": {
+      "pairs": 192,
+      "evals": 4606,
+      "fix": 337,
+      "brk": 588,
+      "net": -251,
+      "net_pp": -5.45
+    }
+  }
+}

@@ -1,29 +1,104 @@
 # LeanDiff (`lean-stat-diff`, `frozen-v1`)
 
-A **synchronous-kernel-certified differential analyzer** for mathematical formalizations in Lean 4 + Mathlib (`v4.36.0`).
+A **synchronous-kernel-certified differential analyzer** for Lean 4 / Mathlib statements (`v4.36.0`).
 
-Given a reference statement $S_1$ and a candidate statement $S_2$, **LeanDiff** moves beyond binary equivalence checking (`"are they equivalent?"` $\to$ `"where do they differ?"`). It integrates single-statement counterexample and vacuity search with pairwise equivalence, one-way implication, component-level contract diagnostics (`SEPARATED_COMPONENTS`, `DISJOINT_CONCLUSIONS`, `BROADER_DOMAIN`, `TIGHTER_SUBJECT_BOUND`), and simplified residual obligations ($R$)—serving both as a standalone auditing/evaluation analyzer and as a decisive symbolic frontend for LLM judges.
-
----
-
-## Verdicts & Trust Model
-
-Every non-`UNKNOWN` Layer 1 verdict (including counterexamples, vacuity proofs, and refuted residuals) and every Layer 2 contract relation (`has_contract_cert`) elaborates into a closed, `sorry`-free, metavariable-free theorem over the original input declarations, checked synchronously by Lean 4's C++ kernel (`Environment.addDeclCore` with `Elab.async = false`) and audited via `Lean.collectAxioms` to depend only on `{propext, Classical.choice, Quot.sound}`.
-
-| Layer 1 Verdict | Kernel-Checked Certificate |
-| :--- | :--- |
-| **`EQUIVALENT`** *(strict / lenient)* | Proof of $S_1 \leftrightarrow S_2$ (`strict` filters whole-statement truth collapses where `any_side_proved = true`, except `definitional_iff` and `structural_iso_equiv`) |
-| **`LEFT_FALSIFIED` / `RIGHT_FALSIFIED` / `BOTH_FALSIFIED`** | Proof of $\neg S_1$, $\neg S_2$, or $\neg S_1 \wedge \neg S_2$ (with concrete counterexample witnesses when found by finite instantiation) |
-| **`LEFT_TRUE_RIGHT_FALSE` / `RIGHT_TRUE_LEFT_FALSE`** | Proofs of $S_i$ and $\neg S_j$ |
-| **`VACUOUS_LEFT` / `VACUOUS_RIGHT` / `VACUOUS_BOTH`** | Proof that premises of $S_i$ are contradictory (non-trivial precondition refutation) |
-| **`IMPLIES_LEFT_ONLY` / `IMPLIES_RIGHT_ONLY`** | Proof of $S_1 \to S_2$ or $S_2 \to S_1$ (converse unresolved) |
-| **`UNKNOWN`** | None (may still emit Layer 2 component-contract certificates or residual $R$) |
+Given any two Lean 4 statements $S_1$ and $S_2$ in a shared import context, **LeanDiff** extends evaluation beyond binary equivalence checking (`"are they equivalent?"`) to also answer `"where do they differ?"`. It combines single-statement counterexample and vacuity search with pairwise equivalence, one-way implication, component-level contract analysis (`SEPARATED_COMPONENTS`, `DISJOINT_CONCLUSIONS`, `BROADER_DOMAIN`, `SHARPER_CONCLUSION`, `TIGHTER_SUBJECT_BOUND`), and simplified residual obligations ($R$)—serving both as a standalone auditing tool and as a verified symbolic frontend for LLM judges.
 
 ---
 
-## Key Results (`frozen-v1`, Lean `v4.36.0`)
+## Structured Diagnostic Output & Trust Model
 
-Full pre-freeze splits (`valid`, `test`, `sharp_audit`, `Excl-7`) are archived in [`benchmarks/frozen_v1_paper_metrics.json`](benchmarks/frozen_v1_paper_metrics.json); all post-freeze supplementary evaluations (`atp-checkers`, same-version single-statement ablation, Layer 2 `contract_rel` breakdowns, and `SemantEq-Verif`) are archived in [`benchmarks/postfreeze_summary.json`](benchmarks/postfreeze_summary.json).
+Every non-`UNKNOWN` Layer 1 verdict, counterexample, vacuity proof, Layer 2 contract certificate, and refuted residual elaborates into a closed, `sorry`-free, metavariable-free theorem over the original input declarations, checked synchronously by Lean 4's C++ kernel (`Environment.addDeclCore` with `Elab.async = false`) and audited via `Lean.collectAxioms` to depend solely on `{propext, Classical.choice, Quot.sound}`.
+
+| Module | Diagnostic Information Returned | Certificate / Key Verdicts |
+| :--- | :--- | :--- |
+| **Elaboration & Domain** | Full elaborated types, implicit & typeclass binders, silent `autoImplicit` alerts, partial-op guards ($\mathbb{N}$ sub, `/`, $^{-1}$, `sqrt`, `log`, `choose`) | Concrete violation witness $\vec{w}$ when premises permit hazard |
+| **Single-Statement** | Independent falsity with typed counterexample bindings (`x := w`), vacuous-premise detection, standalone provability flag | $\vdash \neg S_i$, $\vdash \forall \vec{x}_i, \neg\mathrm{Pre}_i$, or $\vdash S_i$ (`*_FALSIFIED`, `VACUOUS_*`) |
+| **Whole-Statement (Layer 1)** | Closed logical relation over $(S_1, S_2)$, equivalence proof-route tier (definitional, structural, or search), strict truth-collapse filter | $\vdash S_1 \leftrightarrow S_2$ (`EQUIVALENT`), $\vdash S_i \land \neg S_j$ (`*_TRUE_*_FALSE`), $\vdash S_i \to S_j$ (`IMPLIES_*_ONLY`), or `UNKNOWN` |
+| **Component Contract (Layer 2)** | Matched binder bijection $\pi$, alignment exhaustion count, domain or conclusion asymmetry, directional separation witnesses | `ALIGNED_EQUIVALENT`, `SEPARATED_COMPONENTS`, `*_BROADER_DOMAIN`, `*_SHARPER_CONCLUSION`, `*_TIGHTER_SUBJECT_BOUND`, `DISJOINT_CONCLUSIONS` |
+| **Residual ($R$) & Judge Prompt** | Simplified remaining obligation $R$ after cancelling shared clauses, $\neg R$ witness search, deterministic `Proved:` bullets | Exact $\vdash R \leftrightarrow C_\pi$ or sufficient $\vdash R \to C_\pi$; $\vdash \neg R$ if refuted |
+
+*Wildcards `*` denote side prefixes `LEFT`, `RIGHT`, or `BOTH` (for $S_1$, $S_2$, or both).*
+
+---
+
+## Quick Start
+
+### 1. Native Build (Lean `v4.36.0` + Mathlib Cache)
+
+Install [`elan`](https://github.com/leanprover/elan) (`lean-toolchain` selects `leanprover/lean4:v4.36.0` automatically), then clone and build:
+
+```bash
+git clone https://github.com/grenadeComing/lean-stat-diff.git
+cd lean-stat-diff
+
+# Fetch precompiled Mathlib v4.36.0 oleans
+lake exe cache get
+lake build stat-diff stat-diff-test
+
+# Run the 51-test synchronous-kernel regression suite and interactive Lean examples
+lake test
+lake env lean Examples.lean
+```
+
+Compare or sanity-check statements directly via `./stat-diff` (or `lake exe stat-diff`):
+
+```bash
+./stat-diff compare \
+  "∀ {R : Type*} [CommRing R] [IsDomain R] (a b : R), a * b = 0 → a = 0 ∨ b = 0" \
+  "∀ {R : Type*} [CommRing R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
+
+./stat-diff sanity "∀ (n : ℕ), n < n"
+```
+
+Example output from `./stat-diff compare`:
+
+```text
+Verdict     : LEFT_TRUE_RIGHT_FALSE (via truth-divergence)
+Sanity S₁   : truth=proved_true(env_forward_saturate), vacuous=false, redundantHyp=false
+Sanity S₂   : truth=refuted_false(R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)), vacuous=false, redundantHyp=false
+CertKind    : truth_divergence
+CertStatus  : Lean.Environment.addDeclCore sync kernel + 3-axiom whitelist verified
+OverallRel  : INEQUIVALENT (A→B=DISPROVED, B→A=PROVED_TRIVIALLY)
+Witnesses   : ¬S₂: R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)
+```
+
+Run batch evaluation on the bundled synthetic demo ([`examples/demo.jsonl`](examples/demo.jsonl)) or multi-shard benchmarks:
+
+```bash
+./stat-diff eval-jsonl examples/demo.jsonl --out demo_results.jsonl --eval-downstream
+python3 scripts/aggregate_eval_jsonl.py demo_results.jsonl
+
+# Large benchmarks (crash-isolated shards, full Mathlib, resume support)
+lake env python3 scripts/run_eval_supervised.py \
+  --input <input.jsonl> \
+  --run-dir runs/my_eval/shards \
+  --shards 6 \
+  --full-mathlib \
+  --eval-downstream \
+  --merged-out runs/my_eval/results.jsonl
+```
+
+### 2. Docker (Self-Contained Environment)
+
+Build a self-contained image with `elan`, Lean `v4.36.0`, cached Mathlib `.olean`s, and the compiled `stat-diff` binary:
+
+```bash
+docker build -t lean-stat-diff:frozen-v1 .
+docker run --rm lean-stat-diff:frozen-v1 compare \
+  "∀ (n : ℕ), n < n + 1" \
+  "∀ (n : ℕ), n < n"
+```
+
+---
+
+## Benchmark Results (`frozen-v1`, Lean `v4.36.0`)
+
+Full per-split and per-model summary tables are archived in [`benchmarks/`](benchmarks/):
+- [`benchmarks/frozen_v1_paper_metrics.json`](benchmarks/frozen_v1_paper_metrics.json) — ProofNetVerif (`valid`, `test`, `Excl-7`) and FormalRx headline metrics
+- [`benchmarks/postfreeze_summary.json`](benchmarks/postfreeze_summary.json) — `atp-checkers`, same-version single-statement ablation, Layer 2 `contract_rel` breakdowns, and `SemantEq-Verif`
+- [`benchmarks/pnv_judge_8models_summary.json`](benchmarks/pnv_judge_8models_summary.json) — 8-model × 3-run downstream judge results on ProofNetVerif `valid` / `test`
+- [`benchmarks/semanteq_verif_judge_8models_summary.json`](benchmarks/semanteq_verif_judge_8models_summary.json) — 8-model × 3-run out-of-distribution judge results on `SemantEq-Verif`
 
 ### 1. ProofNetVerif `test` (1,276 compiled pairs: 465 published correct, 811 published incorrect)
 
@@ -36,14 +111,13 @@ Full pre-freeze splits (`valid`, `test`, `sharp_audit`, `Excl-7`) are archived i
 | Correct equivs lost if dropped from 3-way union | +7 | +5 | **+21** *(union recall 55.1% $\to$ 59.6%)* |
 | Equivalence precision / recall (%) | 98.7 / 50.5 | **100.0 / 52.0** | 99.6 / 50.8 *(lenient: 98.0 / 52.3)* |
 
-- **Refutation, vacuity, and relabelling audit:** Across all 84 `test` pairs with a Layer 1 refutation/vacuity certificate, **80 / 84** carry a published `incorrect` label (77 on the candidate side—including 4 both-side refutations—and 3 refuting only the flawed reference Munkres 29.4). Under the SemantEq authors' positive-split re-adjudication (which inspected only originally `correct` pairs, moving 101 pairs from `True` to `False`: 364 `correct`, 912 `incorrect`), LeanDiff refutation/vacuity shifts from `80 / 84` to **84 / 84** `incorrect`, one-way implications shift from `70 / 87` to **40 / 117** (Cor. / Inc.), and strict equivalence shifts from `236 / 1` (99.6% / 50.8%) to **234 / 3** (98.7% / 64.3%, due to dual-false Munkres 29.4 pairs `test_0010` and `test_1448`).
-- **Layer 2 component separations:** Where both baselines and Layer 1 emit no verdict (698 pairs), Layer 2 still certifies `SEPARATED_COMPONENTS` on **24 pairs** across 7 exercises (all 24 published `incorrect`; 28 pairs across 11 exercises overall on PNV `test`).
-- **Single-statement reference audit:** Confirms **12 / 12** expert-verified false reference statements (`9 / 9` on original ProofNet, `3 / 3` on ProofNet#) with 0 false alarms.
-- *Baseline note:* `SemantEq-Eval` (`hlxr89/SemantEq` v1.4.2, Lean `v4.30`) also emits 217 audited one-way Lean proofs (`LikelyTooStrong`: 119, `LikelyTooWeak`: 98) without refuting the converse. `BEq+` was run on Lean `v4.8.0` (and also matched at `v4.30` in `frozen_v1_paper_metrics.json`).
+- **Refutation & relabelling audit:** **80 / 84** refutation/vacuity certificates carry a published `incorrect` label (77 candidate-side, 3 flawed reference Munkres 29.4); all remaining 4 move to `incorrect` under SemantEq's positive-split re-adjudication (**84 / 84**).
+- **Layer 2 component separations:** Where BEq+, SemantEq, and LeanDiff whole-statement checks return no verdict, Layer 2 still pinpoints `SEPARATED_COMPONENTS` on **24 additional pairs** across 7 exercises (all 24 published `incorrect`; 23 / 24 also unflagged by `atp-checkers`; 28 pairs overall on PNV `test`).
+- **Single-statement reference audit:** Confirms **12 / 12** expert-verified false references (`9 / 9` on ProofNet, `3 / 3` on ProofNet#) with 0 false alarms.
 
-### 2. Zero-Tuning OOD Comparison: FormalRx-Test (1,719 mutually loadable pairs; 1,746 standalone loadable)
+### 2. FormalRx-Test OOD Comparison (1,719 mutually loadable pairs; 1,746 standalone)
 
-Evaluated with zero benchmark-specific tuning on the directly loadable simple-header theorem subset (**1,776** of 5,239 misaligned pairs in `LARK-Lab/FormalRx-Test`; 3,463 local-Mathlib-context or non-theorem pairs excluded) under a uniform 35-min per-pair cap (60 s per-proof-attempt cap for `BEq+`). On the **1,719 mutually loadable pairs** (across 1,560 source theorems):
+Evaluated with zero benchmark-specific tuning on the directly loadable simple-header theorem subset (**1,776** of 5,239 misaligned pairs in `LARK-Lab/FormalRx-Test`) under a uniform 35-min per-pair cap (60 s per-proof-attempt cap for `BEq+`):
 
 | Metric / Error Group | `n` | `BEq+` (`v4.30`) | `SemantEq-Eval` (`v4.30`) | `LeanDiff` (Ours) | Union |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -57,7 +131,7 @@ Evaluated with zero benchmark-specific tuning on the directly loadable simple-he
 | **B:** Object, value, op., range, or concl. | 521 | — | 5.8% | **20.0%** | 23.0% |
 | **C:** Concept (extremum, cardinality, aux.) | 37 | — | 8.1% | **54.1%** | 54.1% |
 
-- **Advantage & agreement:** `+7.6 pp` over `SemantEq-Eval` (theorem-clustered 95% CI `[+5.3, +9.8]` pp, $p < 10^{-4}$), with **341 / 341 (100%)** directional agreement on shared one-way implications. Standalone across all 1,746 loadable FormalRx pairs, LeanDiff certifies `687` conclusions other than equivalence (`39.3%`: `148` candidate falsified/vacuous, `496` one-way, `43` other refutation/vacuity).
+- `+7.6 pp` over `SemantEq-Eval` (theorem-clustered 95% CI `[+5.3, +9.8]` pp, $p < 10^{-4}$), with **341 / 341 (100%)** directional agreement on shared one-way implications (standalone 1,746-loadable total: `687 / 1,746 = 39.3%`).
 
 <details>
 <summary>Full FormalRx breakdown across all 25 present error types (1,719 mutually loadable pairs)</summary>
@@ -95,7 +169,7 @@ Three of FormalRx's 28 misaligned categories have zero pairs in the 1,776-pair s
 
 </details>
 
-### 3. Post-Freeze Supplementary Evaluations (`atp-checkers`, Single-Statement Ablation, & `SemantEq-Verif`)
+### 3. Single-Statement Refutation (`atp-checkers` & Ablation) and `SemantEq-Verif`
 
 1. **Single-statement refutation & same-toolchain ablation (`4,732` unique statements across PNV `test` and FormalRx):**
 
@@ -108,10 +182,9 @@ Three of FormalRx's 28 misaligned categories have zero pairs in the 1,776-pair s
 | `atp-checkers` (`v4.30.0-rc2`, proven CEx/Vac) | 1681 / 1681 | 62 (62) | 66 (66) | 54 / 135 / 12 *(8 decide, 4 Plausible)* |
 | `LeanDiff sanity` ablation (`v4.36.0`) | 1711 / 1714 | 177 (177) | 194 (194) | 189 / 0 / 5 *(3 dual-false, 2 crashed)* |
 
-- `LeanDiff sanity` recovers **84 / 84** (PNV test) and **189 / 189** (FormalRx) pairwise Layer 1 refutations, confirming that whole-statement refutation comes from the single-statement engine while pairwise comparison adds equivalence, one-way implications, and Layer 2 `SEPARATED_COMPONENTS` (**28** PNV test pairs across 11 exercises; **6** FormalRx pairs).
-- Against `atp-checkers`, LeanDiff certifies **84 vs. 37** refutations/vacuities on PNV test (union **95**; all `37 / 37` `atp-checkers` hits carry `incorrect` verdicts under SemantEq's positive-split relabel) and **189 vs. 66** on FormalRx (union **201**).
+- `LeanDiff sanity` recovers **84 / 84** (PNV test) and **189 / 189** (FormalRx) Layer 1 refutations, confirming that whole-statement refutations come from single-statement search while pairwise comparison adds equivalence, one-way implications, and Layer 2 `SEPARATED_COMPONENTS` (**28** PNV test pairs; **6** FormalRx pairs).
 
-2. **Competition & research-level benchmark: `SemantEq-Verif` (`226` IMO, Putnam, and Erdős pairs: `92` equiv, `134` non-equiv; `210 / 226` status `OK` on `v4.36.0`):**
+2. **Competition & research benchmark: `SemantEq-Verif` (`226` IMO, Putnam, and Erdős pairs: `92` equiv, `134` non-equiv; `210 / 226` `OK` on `v4.36.0`):**
 
 | Metric / Diagnostic Category | `BEq+` (`v4.30`) | `SemantEq-Eval` (`v4.30`) | `LeanDiff strict` (`v4.36.0`) |
 | :--- | :---: | :---: | :---: |
@@ -121,90 +194,39 @@ Three of FormalRx's 28 misaligned categories have zero pairs in the 1,776-pair s
 | Non-equiv. (134): Candidate refuted ($\neg S_2$) | 0 | 0 | **7** *(5 IMO/Putnam, 2 Erdős)* |
 | Non-equiv. (134): `SEPARATED_COMPONENTS` | 0 | 0 | **9** *(3 IMO problems)* |
 
-### 4. Downstream LLM Judge (`ProofNetVerif test`, 1,276 pairs, 6 open models $\times$ 3 runs)
+### 4. Downstream LLM Judges (8 Open Models, 4B–685B, 3 Runs per Arm)
 
-Accuracy gain (percentage points vs. `Alone`) when feeding only kernel-proved conclusions (`Proved-only`) under an identical prompt and gating interface:
+Passing only kernel-proved outputs (`Proved-only`, omitting unresolved $R$) under an identical prompt and gating template across 8 open-weight models (`4B` to `685B`, temperature 0, mean gain in percentage points vs. `Alone`):
 
-| Model | Alone (%) | `+Ours` | `+BEq+` | `+SemantEq (eq.)` | `+SemantEq (all)` |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Llama 3.1 8B | 46.6 | **+1.9** | +0.3 | +0.3 | +0.9 |
-| Gemma 3 4B | 72.2 | **+4.6** | +2.5 | +2.8 | +2.9 |
-| Mistral Small 24B | 77.5 | **+2.4** | +0.5 | +0.4 | +0.6 |
-| Llama 3.3 70B | 83.1 | +0.3 | **+0.7** | +0.5 | -0.3 |
-| Qwen 2.5 72B | 80.3 | **+2.1** | +0.8 | +0.8 | -0.2 |
-| Gemma 4 26B | 83.0 | **+1.0** | +0.1 | +0.2 | +0.3 |
+1. **ProofNetVerif `test` (`1,276` pairs, 7-arm paired comparison):**
 
-LeanDiff delivers the highest gain on **5 / 6** models overall and **6 / 6** against full SemantEq (`+SemantEq (all)`). Across **465 net correct judgments** gained over `Alone` on the valid confirmation half (18 runs), **76% (353 / 465)** come from pairs with a proved refutation/vacuity (`+181`) or equivalence (`+172`), whereas unrefuted one-way implications turn both 70B-class judges negative. Under exact post-freeze Alone fallback for 6 over-strong pre-freeze residual prompt strings, per-model mean test accuracy shifts by at most 0.16 pp and all 18 runs remain positive.
+| Model | `Alone` (%) | `+LeanDiff` (%) | Gain | `+BEq+` | `+B∪ATP` | `+Sem. (eq.)` | `+Sem. (all)` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Gemma 3 4B | 72.2 | 76.8 | **+4.6** | +2.5 | +3.0 | +2.8 | +2.9 |
+| Llama 3.1 8B | 46.6 | 48.2 | **+1.6** | +0.3 | +1.0 | +0.3 | +0.9 |
+| Mistral Small 24B | 77.5 | 79.8 | **+2.4** | +0.6 | +0.6 | +0.4 | +0.6 |
+| Gemma 4 26B | 83.0 | 84.0 | **+1.0** | +0.1 | +0.1 | +0.2 | +0.3 |
+| Llama 3.3 70B | 83.1 | 83.4 | +0.3 | +0.7 | **+0.8** | +0.5 | -0.3 |
+| Qwen 2.5 72B | 80.3 | 82.4 | **+2.1** | +0.8 | +1.0 | +0.8 | -0.2 |
+| Qwen3 235B-A22B | 84.5 | 85.4 | **+0.9** | +0.4 | +0.4 | +0.4 | +0.1 |
+| DeepSeek V3.2 | 86.8 | 86.8 | 0.0 | **+0.1** | **+0.1** | **+0.1** | **+0.1** |
 
----
+- Leads all external baseline arms on **6 / 8** models overall and **8 / 8** across the 418-pair decisive-certificate union (`+1.0` to `+13.5` pp over `Alone`; `+0.6` to `+4.9` pp above the best baseline per model). Across **+493** net correct test judgments in 24 runs (`943` fixed / `450` broken), gains come from separation/domain witnesses (**+203** on 41 pairs, including **+22.4 pp** over character-identical `+Sem. (all)` one-way prompts on 11 shared pairs), refutation/vacuity (**+201** on 84 pairs), and equivalence (**+183** on 248 pairs), partially offset by bare one-way implications (**-94** on 140 pairs).
 
-## Quick Start
+2. **Out-of-distribution `SemantEq-Verif` (`226` IMO, Putnam, and Erdős pairs, 6-arm comparison):**
 
-### 1. Native Build (Lean `v4.36.0` + Mathlib Cache)
+| Model | `Alone` (%) | `+LeanDiff` (%) | Gain | `+BEq+` | `+Sem. (eq.)` | `+Sem. (all)` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Gemma 3 4B | 59.7 | 63.9 | **+4.1** | +2.4 | +2.8 | +2.7 |
+| Llama 3.1 8B | 44.0 | 43.7 | -0.3 | 0.0 | 0.0 | **+0.6** |
+| Mistral Small 24B | 61.2 | 62.7 | **+1.5** | +0.3 | +0.3 | -1.0 |
+| Gemma 4 26B | 71.4 | 73.9 | **+2.5** | +0.1 | +0.1 | +0.9 |
+| Llama 3.3 70B | 71.5 | 73.5 | **+1.9** | 0.0 | 0.0 | -1.3 |
+| Qwen 2.5 72B | 66.1 | 67.6 | **+1.5** | +0.4 | +0.4 | -1.9 |
+| Qwen3 235B-A22B | 67.1 | 70.1 | **+2.9** | 0.0 | 0.0 | -0.7 |
+| DeepSeek V3.2 | 78.2 | 78.8 | **+0.6** | **+0.6** | **+0.6** | +0.3 |
 
-Install [`elan`](https://github.com/leanprover/elan) (which selects `leanprover/lean4:v4.36.0` automatically via `lean-toolchain`), then clone and build:
-
-```bash
-git clone https://github.com/grenadeComing/lean-stat-diff.git
-cd lean-stat-diff
-
-# Fetch precompiled Mathlib v4.36.0 oleans (avoids building Mathlib from scratch)
-lake exe cache get
-lake build stat-diff stat-diff-test
-
-# Run the 51-test synchronous-kernel regression suite and interactive Lean examples
-lake test
-lake env lean Examples.lean
-```
-
-Compare or sanity-check statements directly via `./stat-diff` (or `lake exe stat-diff`):
-
-```bash
-./stat-diff compare \
-  "∀ {R : Type*} [CommRing R] [IsDomain R] (a b : R), a * b = 0 → a = 0 ∨ b = 0" \
-  "∀ {R : Type*} [CommRing R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
-
-./stat-diff sanity "∀ (n : ℕ), n < n"
-```
-
-Example output from `./stat-diff compare`:
-
-```text
-Verdict     : LEFT_TRUE_RIGHT_FALSE (via truth-divergence)
-Sanity S₁   : truth=proved_true(env_forward_saturate), vacuous=false, redundantHyp=false
-Sanity S₂   : truth=refuted_false(R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)), vacuous=false, redundantHyp=false
-CertKind    : truth_divergence
-CertStatus  : Lean.Environment.addDeclCore sync kernel + 3-axiom whitelist verified
-OverallRel  : INEQUIVALENT (A→B=DISPROVED, B→A=PROVED_TRIVIALLY)
-Witnesses   : ¬S₂: R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)
-```
-
-Run batch evaluation on the bundled synthetic demo ([examples/demo.jsonl](examples/demo.jsonl)) or multi-shard benchmarks:
-
-```bash
-./stat-diff eval-jsonl examples/demo.jsonl --out demo_results.jsonl --eval-downstream
-python3 scripts/aggregate_eval_jsonl.py demo_results.jsonl
-
-# Large benchmarks (crash-isolated shards, full Mathlib, resume support)
-lake env python3 scripts/run_eval_supervised.py \
-  --input <input.jsonl> \
-  --run-dir runs/my_eval/shards \
-  --shards 6 \
-  --full-mathlib \
-  --eval-downstream \
-  --merged-out runs/my_eval/results.jsonl
-```
-
-### 2. Docker (Self-Contained Environment)
-
-Build a self-contained image with `elan`, Lean `v4.36.0`, cached Mathlib `.olean`s, and the compiled `stat-diff` binary:
-
-```bash
-docker build -t lean-stat-diff:frozen-v1 .
-docker run --rm lean-stat-diff:frozen-v1 compare \
-  "∀ (n : ℕ), n < n + 1" \
-  "∀ (n : ℕ), n < n"
-```
+- Improves **7 / 8** models and beats all external baselines on **6 / 8** (tying equivalence baselines on DeepSeek V3.2 at `+0.6` pp), lifting Llama 3.3 70B (`+1.9` pp) and Qwen3 235B-A22B (`+2.9` pp) where equivalence baselines give `0.0` pp. Across **+100** net correct judgments in 24 runs (`192` fixed / `92` broken), gains are driven by 9 IMO `SEPARATED_COMPONENTS` pairs (**+61**) and 7 candidate refutations (**+53**), plus equivalences (**+10**), partially offset by bare one-way implications (**-25**).
 
 ---
 
@@ -229,8 +251,9 @@ All bundled synthetic examples in [`examples/demo.jsonl`](examples/demo.jsonl) a
 
 1. **Truth collapse & dual-false masking:** `strict` mode filters whole-statement truth collapses (`any_side_proved = true`), but cannot prevent classical *sub-goal* collapses inside biconditionals (9 observed on FormalRx) and does not filter *dual-false* pairs where `EQUIVALENT` returns before `BOTH_FALSIFIED` with `any_side_proved = false` (5 pairs observed across PNV `test` and FormalRx, whose single-statement refutations are suppressed from the top-level verdict).
 2. **About half of pairs remain `UNKNOWN`:** Primarily due to incompatible binder signatures or search/alignment budget limits (~half of pairs across ProofNetVerif and FormalRx yield no certified conclusion; coverage on FormalRx climbs from 14.2% at 60 s to 39.5% at 35 min).
-3. **Lean / Mathlib toolchain pin:** Verified on Lean `v4.36.0` / Mathlib `v4.36.0`. Porting to other Lean releases requires updating `lean-toolchain` and metaprogramming APIs.
-4. **Cross-toolchain evaluation & baseline versions:** Archived `BEq+` runs span Lean `v4.8.0` (ProofNetVerif) and `v4.30.0-rc1` (FormalRx / SemantEq-Verif), `SemantEq` runs span `v4.30`, `atp-checkers` ran on `v4.30.0-rc2`, and 14 pairs in `SemantEq-Verif` failed elaboration when moved to `v4.36.0` alongside 2 timeout/crash runs.
+3. **Frontier-judge ceiling & FormalRx judge scope:** Even where `SemantEq-Verif` restores headroom for 70B–235B judges (`+1.9` / `+2.9` pp), gains on DeepSeek V3.2 remain modest (`0.0` pp on PNV `test`; `+0.6` pp on `SemantEq-Verif`); FormalRx pairs lack second-statement counterparts for `Aligned` entries and are 100% negative on the loadable `Misaligned` set, so downstream judge tests focus on PNV and `SemantEq-Verif`.
+4. **Lean / Mathlib toolchain pin:** Verified on Lean `v4.36.0` / Mathlib `v4.36.0`. Porting to other Lean releases requires updating `lean-toolchain` and metaprogramming APIs.
+5. **Cross-toolchain evaluation & baseline versions:** Archived `BEq+` runs span Lean `v4.8.0` (ProofNetVerif) and `v4.30.0-rc1` (FormalRx / SemantEq-Verif), `SemantEq` runs span `v4.30`, `atp-checkers` ran on `v4.30.0-rc2`, and 14 pairs in `SemantEq-Verif` failed elaboration when moved to `v4.36.0` alongside 2 timeout/crash runs.
 
 ---
 
