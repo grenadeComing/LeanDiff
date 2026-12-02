@@ -29,8 +29,8 @@ Every non-`UNKNOWN` Layer 1 verdict, counterexample, vacuity proof, Layer 2 cont
 Install [`elan`](https://github.com/leanprover/elan) (`lean-toolchain` selects `leanprover/lean4:v4.36.0` automatically), then clone and build:
 
 ```bash
-git clone https://github.com/grenadeComing/lean-stat-diff.git
-cd lean-stat-diff
+git clone https://github.com/grenadeComing/LeanDiff.git
+cd LeanDiff
 
 # Fetch precompiled Mathlib v4.36.0 oleans
 lake exe cache get
