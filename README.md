@@ -1,24 +1,111 @@
-# LeanDiff (`lean-stat-diff`, `frozen-v1`)
+# LeanDiff: Kernel-Checked Differential Analysis of Lean 4 Statements
 
-A **synchronous-kernel-certified differential analyzer** for Lean 4 / Mathlib statements (`v4.36.0`).
+[![Lean](https://img.shields.io/badge/Lean-v4.36.0-blue.svg)](https://github.com/leanprover/lean4)
+[![Mathlib](https://img.shields.io/badge/Mathlib-v4.36.0-blue.svg)](https://github.com/leanprover-community/mathlib4)
+[![Release](https://img.shields.io/badge/release-frozen--v1-green.svg)](https://github.com/grenadeComing/LeanDiff/releases/tag/frozen-v1)
+[![License](https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg)](LICENSE)
 
-Given any two Lean 4 statements $S_1$ and $S_2$ in a shared import context, **LeanDiff** extends evaluation beyond binary equivalence checking (`"are they equivalent?"`) to also answer `"where do they differ?"`. It combines single-statement counterexample and vacuity search with pairwise equivalence, one-way implication, component-level contract analysis (`SEPARATED_COMPONENTS`, `DISJOINT_CONCLUSIONS`, `BROADER_DOMAIN`, `SHARPER_CONCLUSION`, `TIGHTER_SUBJECT_BOUND`), and simplified residual obligations ($R$)—serving both as a standalone auditing tool and as a verified symbolic frontend for LLM judges.
+**LeanDiff** (`lean-stat-diff`) is a **purely symbolic, deterministic, zero-LLM** failure and differential analyzer for Lean 4 / Mathlib (`v4.36.0`).
+
+Given any two Lean 4 statements `S₁` and `S₂` in a shared import context, existing symbolic equivalence checkers ask only `"are they equivalent?"` and abstain or return a bare one-way arrow when equivalence search fails. **LeanDiff** goes further to answer **`"where do they differ?"`**—unifying higher-order single-statement counterexample and vacuity search with pairwise binder alignment, bidirectional entailment, component-contract comparison, and simplified residual extraction (`R`). Every emitted verdict, witness, vacuity theorem, component relation, and residual refutation is compiled into a closed, `sorry`-free theorem and checked synchronously by Lean 4's C++ kernel (`Environment.addDeclCore` with `Elab.async = false`) under `{propext, Classical.choice, Quot.sound}`.
 
 ---
 
-## Structured Diagnostic Output & Trust Model
+## Why LeanDiff?
 
-Every non-`UNKNOWN` Layer 1 verdict, counterexample, vacuity proof, Layer 2 contract certificate, and refuted residual elaborates into a closed, `sorry`-free, metavariable-free theorem over the original input declarations, checked synchronously by Lean 4's C++ kernel (`Environment.addDeclCore` with `Elab.async = false`) and audited via `Lean.collectAxioms` to depend solely on `{propext, Classical.choice, Quot.sound}`.
+| System | Scope | Equiv. | One-way | Refute+Wit. | Vacuity | Residual | Kernel Proof | Public Code |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Lean Disprove (2026) | Single | — | — | ✓ | — | — | ✓ | ✓ |
+| atp-checkers (ICML '26) | Single | — | — | ✓ | ✓ | — | Partial | ✓ |
+| BEq+ (EMNLP '25) | Pairwise | ✓ | — | — | — | — | ✓ | ✓ |
+| ACE (2026) | Pairwise | ✓ | — | `SAE-Ineq.` | — | — | Partial | — |
+| SemantEq-Eval (2026) | Pairwise | ✓ | ✓ | — | — | — | ✓ | ✓ |
+| **LeanDiff (Ours)** | **Single + Pair.** | **✓** | **✓** | **✓** | **✓** | **✓** | **✓** | **✓** |
 
-| Module | Diagnostic Information Returned | Certificate / Key Verdicts |
+- **Separates diverging true theorems:** When *both* `S₁` and `S₂` are true theorems (so single-statement refutation cannot fire), LeanDiff cancels matched clauses and extracts concrete separation witnesses—recovering **24** ProofNetVerif `test` pairs (7 exercises, all published incorrect; 23/24 missed by `atp-checkers`), **25** FormalRx `UNKNOWN` pairs, and **9** IMO pairs on `SemantEq-Verif` left undecided by all whole-statement checkers.
+- **Disambiguates bare one-way implications:** A bare one-way proof (`S₁ → S₂`) leaves open whether an assumption was narrowed or the converse simply failed to prove. On ProofNetVerif `test`, **17 / 17 (100%)** one-way pairs accompanied by a LeanDiff separation witness are labelled incorrect, versus **70 / 140 (50.0%)** on bare one-way pairs.
+- **2.3×–2.9× more refutations and vacuity proofs than `atp-checkers`:** Certifies **84 vs. 37** refutations/vacuities on ProofNetVerif `test` (**84 / 84** confirmed incorrect under SemantEq re-adjudication, catching **4 / 4** false `correct` labels) and **189 vs. 66** on FormalRx, plus **12 / 12** flawed references on ProofNet (`9/9`) and ProofNet# (`3/3`) with 0 false alarms.
+- **Practical speed & verified LLM judge utility:** Runs at a median of **22.7 s** per pair on ProofNetVerif `test` and matches `SemantEq-Eval` end-to-end wall-clock throughput on 1,776 FormalRx pairs (**7.4 h vs. 7.5 h**). When assisting 8 open-weight LLM judges, LeanDiff improves accuracy on **7 / 8** models on both ProofNetVerif and `SemantEq-Verif` (and adds **+22.4 pp** over byte-identical SemantEq bare one-way prompts on shared separated pairs), while showing that bare one-way implications and unproved residuals degrade larger judges.
+
+---
+
+## Flagship Showcase (`./stat-diff compare`)
+
+### Example A: Separating Two True Theorems (`test_0219`, Herstein Ex. 2.1.18)
+
+`S₁` states that every finite group of **even order** contains an involution; `S₂` narrows the assumption to **groups of order 2**. Both statements are true theorems—so `BEq+`, `SemantEq-Eval`, and `atp-checkers` all return no verdict—yet LeanDiff cancels the shared conclusion and exhibits the order-6 group `S₃` (`Equiv.Perm (Fin 3)`) missed by `S₂`:
+
+```bash
+./stat-diff compare --full-mathlib \
+  "∀ {G : Type*} [Group G] [Fintype G], Even (Fintype.card G) → ∃ (a : G), a ≠ 1 ∧ a = a⁻¹" \
+  "∀ {G : Type*} [Group G] [Fintype G], Fintype.card G = 2 → ∃ (a : G), a ≠ 1 ∧ a⁻¹ = a"
+```
+
+```text
+Verdict     : IMPLIES_LEFT_ONLY (via domain-subsumption, 25822 ms)
+Left  (S₁)  : ∀ {G : Type*} [Group G] [Fintype G], Even (Fintype.card G) → ∃ (a : G), a ≠ 1 ∧ a = a⁻¹
+Right (S₂)  : ∀ {G : Type*} [Group G] [Fintype G], Fintype.card G = 2 → ∃ (a : G), a ≠ 1 ∧ a⁻¹ = a
+Explanation : S₁ applies to a strictly broader precondition domain than S₂ while preserving the conclusion.
+Alignment   : aligned (G) ↔ (G) [all 1/1 alignments refuted]
+Sanity S₁   : truth=open_or_contingent, vacuous=false, redundantHyp=false
+Sanity S₂   : truth=open_or_contingent, vacuous=false, redundantHyp=false
+Contract    : rel=LEFT_BROADER_DOMAIN, domain=left_broader, sharedConc=equivalent, rawConc=equivalent
+ContractRel : LEFT_BROADER_DOMAIN
+CertKind    : one_way_aligned_imp
+CertTheorem : (∀ {G : Type*} [inst : Group G] [inst_1 : Fintype G], Even (Fintype.card G) → ∃ a, a ≠ 1 ∧ a = a⁻¹) →
+  ∀ {G : Type*} [inst : Group G] [inst_1 : Fintype G], Fintype.card G = 2 → ∃ a, a ≠ 1 ∧ a⁻¹ = a
+CertStatus  : Lean.Environment.addDeclCore sync kernel + 3-axiom whitelist verified
+ContractCert: [domain_subsumes] (∀ {G : Type} [Group G] [inst : Fintype G], Fintype.card G = 2 → Even (Fintype.card G)) ∧
+  (¬∀ {G : Type} [Group G] [inst : Fintype G], Even (Fintype.card G) → Fintype.card G = 2) ∧
+    ∀ {G : Type} [inst : Group G] [inst_1 : Fintype G],
+      Even (Fintype.card G) ∧ Fintype.card G = 2 → (∃ a, a ≠ 1 ∧ a = a⁻¹) → ∃ a, a ≠ 1 ∧ a⁻¹ = a
+Components  : [aligned (G) ↔ (G)] domain=left_broader, conc(shared)=equivalent, conc(raw)=equivalent, disjoint=false
+Residual    : [EXACT/CONTRACT] ∀ {G : Type} [Group G] [inst : Fintype G], Even (Fintype.card G) ↔ Fintype.card G = 2 (ast: 43/197)
+ResidualCert: [residual_suff_exact_contract] (∀ {G : Type} [Group G] [inst : Fintype G], Even (Fintype.card G) ↔ Fintype.card G = 2) →
+  ((∀ {G : Type} [inst : Group G] [inst_1 : Fintype G], Even (Fintype.card G) → ∃ a, a ≠ 1 ∧ a = a⁻¹) ↔
+    ∀ {G : Type} [inst : Group G] [inst_1 : Fintype G], Fintype.card G = 2 → ∃ a, a ≠ 1 ∧ a⁻¹ = a)
+ResidualRef : REFUTED (G := Equiv.Perm (Fin 3))
+RefuteCert  : [residual_refuted_exact_target] ¬((∀ {G : Type} [Group G] [inst : Fintype G], Even (Fintype.card G) ↔ Fintype.card G = 2) ∧
+    ∀ {G : Type} [inst : Group G] [Fintype G], (∃ a, a ≠ 1 ∧ a = a⁻¹) ↔ ∃ a, a ≠ 1 ∧ a⁻¹ = a)
+Witnesses   : domain: G := Equiv.Perm (Fin 3)
+```
+
+### Example B: Higher-Order Algebraic Counterexample (`ZMod 6`)
+
+When `S₂` drops `[IsDomain R]` from an integral-domain cancellation property, LeanDiff's higher-order witness DFS instantiates `Type*` and `[CommRing R]` dynamically via `ZMod 6` (`2 * 3 = 0`):
+
+```bash
+./stat-diff compare --full-mathlib \
+  "∀ {R : Type*} [CommRing R] [IsDomain R] (a b : R), a * b = 0 → a = 0 ∨ b = 0" \
+  "∀ {R : Type*} [CommRing R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
+```
+
+```text
+Verdict     : LEFT_TRUE_RIGHT_FALSE (via truth-divergence)
+Sanity S₁   : truth=proved_true(env_forward_saturate), vacuous=false, redundantHyp=false
+Sanity S₂   : truth=refuted_false(R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)), vacuous=false, redundantHyp=false
+CertKind    : truth_divergence
+CertStatus  : Lean.Environment.addDeclCore sync kernel + 3-axiom whitelist verified
+OverallRel  : INEQUIVALENT (A→B=DISPROVED, B→A=PROVED_TRIVIALLY)
+Witnesses   : ¬S₂: R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)
+```
+
+---
+
+## Architecture & Diagnostic Output
+
+LeanDiff runs a four-block pipeline with deterministic strict/lenient reporting and cross-layer arbitration:
+
+| Module | Diagnostic Information Returned | Kernel Certificate / Key Verdicts |
 | :--- | :--- | :--- |
-| **Elaboration & Domain** | Full elaborated types, implicit & typeclass binders, silent `autoImplicit` alerts, partial-op guards ($\mathbb{N}$ sub, `/`, $^{-1}$, `sqrt`, `log`, `choose`) | Concrete violation witness $\vec{w}$ when premises permit hazard |
-| **Single-Statement** | Independent falsity with typed counterexample bindings (`x := w`), vacuous-premise detection, standalone provability flag | $\vdash \neg S_i$, $\vdash \forall \vec{x}_i, \neg\mathrm{Pre}_i$, or $\vdash S_i$ (`*_FALSIFIED`, `VACUOUS_*`) |
-| **Whole-Statement (Layer 1)** | Closed logical relation over $(S_1, S_2)$, equivalence proof-route tier (definitional, structural, or search), strict truth-collapse filter | $\vdash S_1 \leftrightarrow S_2$ (`EQUIVALENT`), $\vdash S_i \land \neg S_j$ (`*_TRUE_*_FALSE`), $\vdash S_i \to S_j$ (`IMPLIES_*_ONLY`), or `UNKNOWN` |
-| **Component Contract (Layer 2)** | Matched binder bijection $\pi$, alignment exhaustion count, domain or conclusion asymmetry, directional separation witnesses | `ALIGNED_EQUIVALENT`, `SEPARATED_COMPONENTS`, `*_BROADER_DOMAIN`, `*_SHARPER_CONCLUSION`, `*_TIGHTER_SUBJECT_BOUND`, `DISJOINT_CONCLUSIONS` |
-| **Residual ($R$) & Judge Prompt** | Simplified remaining obligation $R$ after cancelling shared clauses, $\neg R$ witness search, deterministic `Proved:` bullets | Exact $\vdash R \leftrightarrow C_\pi$ or sufficient $\vdash R \to C_\pi$; $\vdash \neg R$ if refuted |
+| **Elaboration & Domain Guards** | Full elaborated types, implicit/typeclass binders, `autoImplicit` alerts, path-sensitive partial-op guards (`ℕ` sub, `/`, `⁻¹`, `sqrt`, `log`, `choose`) | Concrete violation witness when premises permit hazard |
+| **Block 1: Single-Statement** | Higher-order dependent DFS (`ZMod 6/4/2/1`, `Equiv.Perm (Fin 3)`, sets, functions, AST boundary seeds) + 3-tier `Prover` | `⊢ ¬Sᵢ`, `⊢ ∀ xᵢ, ¬Preᵢ`, or `⊢ Sᵢ` (`*_FALSIFIED`, `VACUOUS_*`) |
+| **Block 2: Whole-Statement (Layer 1)** | 4-tier equivalence/implication cascade (`defEq` → `aligned_iff` → `tactic_cascade` → `skeleton_fol_equiv`) + `strict` collapse filter | `EQUIVALENT`, `*_TRUE_*_FALSE`, `IMPLIES_*_ONLY`, or `UNKNOWN` |
+| **Block 3: Component Contract (Layer 2)** | Binder alignment search (`\|Π\| ≤ 24`), `ALIGNED_EQUIVALENT`, domain/conclusion asymmetry & witness synthesis | `SEPARATED_COMPONENTS`, `*_BROADER_DOMAIN`, `*_SHARPER_CONCLUSION`, `*_TIGHTER_SUBJECT_BOUND`, `DISJOINT_CONCLUSIONS` |
+| **Block 4: Residual (`R`) & Prompt** | 22-rule rewrite engine (**13 `EXACT` + 9 `SUFFICIENT`**), `¬R` witness refutation, kernel-gated `Proved:` formatter | `⊢ R ↔ C_π` or `⊢ R → C_π`; `⊢ ¬R` if refuted (unresolved `R` suppressed for judges) |
 
-*Wildcards `*` denote side prefixes `LEFT`, `RIGHT`, or `BOTH` (for $S_1$, $S_2$, or both).*
+- **`strict` vs. `lenient`:** `strict` demotes `EQUIVALENT` to `UNKNOWN` whenever `any_side_proved = true` to block independent-provability truth collapses.
+- **Cross-layer arbitration:** When a non-isomorphic Layer 1 `EQUIVALENT` co-occurs with Layer 2 `*_BROADER_DOMAIN` (e.g., `↔` weakened to `→` with an arithmetically closed converse), consumers are warned of a composite sub-clause collapse.
 
 ---
 
@@ -41,47 +128,23 @@ lake test
 lake env lean Examples.lean
 ```
 
-Compare or sanity-check statements directly via `./stat-diff` (or `lake exe stat-diff`):
+Run single comparisons, sanity checks, or multi-shard batch evaluations:
 
 ```bash
-./stat-diff compare \
-  "∀ {R : Type*} [CommRing R] [IsDomain R] (a b : R), a * b = 0 → a = 0 ∨ b = 0" \
-  "∀ {R : Type*} [CommRing R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
-
 ./stat-diff sanity "∀ (n : ℕ), n < n"
-```
-
-Example output from `./stat-diff compare`:
-
-```text
-Verdict     : LEFT_TRUE_RIGHT_FALSE (via truth-divergence)
-Sanity S₁   : truth=proved_true(env_forward_saturate), vacuous=false, redundantHyp=false
-Sanity S₂   : truth=refuted_false(R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)), vacuous=false, redundantHyp=false
-CertKind    : truth_divergence
-CertStatus  : Lean.Environment.addDeclCore sync kernel + 3-axiom whitelist verified
-OverallRel  : INEQUIVALENT (A→B=DISPROVED, B→A=PROVED_TRIVIALLY)
-Witnesses   : ¬S₂: R := ZMod 6, a := (2 : ZMod 6), b := (3 : ZMod 6)
-```
-
-Run batch evaluation on the bundled synthetic demo ([`examples/demo.jsonl`](examples/demo.jsonl)) or multi-shard benchmarks:
-
-```bash
-./stat-diff eval-jsonl examples/demo.jsonl --out demo_results.jsonl --eval-downstream
+./stat-diff eval-jsonl examples/demo.jsonl --out demo_results.jsonl
 python3 scripts/aggregate_eval_jsonl.py demo_results.jsonl
 
-# Large benchmarks (crash-isolated shards, full Mathlib, resume support)
+# Multi-shard supervised batch evaluation (full Mathlib, resume support; add --eval-downstream only for baseline prover ablations)
 lake env python3 scripts/run_eval_supervised.py \
   --input <input.jsonl> \
   --run-dir runs/my_eval/shards \
   --shards 6 \
   --full-mathlib \
-  --eval-downstream \
   --merged-out runs/my_eval/results.jsonl
 ```
 
 ### 2. Docker (Self-Contained Environment)
-
-Build a self-contained image with `elan`, Lean `v4.36.0`, cached Mathlib `.olean`s, and the compiled `stat-diff` binary:
 
 ```bash
 docker build -t lean-stat-diff:frozen-v1 .
@@ -94,139 +157,140 @@ docker run --rm lean-stat-diff:frozen-v1 compare \
 
 ## Benchmark Results (`frozen-v1`, Lean `v4.36.0`)
 
-Full per-split and per-model summary tables are archived in [`benchmarks/`](benchmarks/):
+Full machine-readable summaries are archived in [`benchmarks/`](benchmarks/):
 - [`benchmarks/frozen_v1_paper_metrics.json`](benchmarks/frozen_v1_paper_metrics.json) — ProofNetVerif (`valid`, `test`, `Excl-7`) and FormalRx headline metrics
 - [`benchmarks/postfreeze_summary.json`](benchmarks/postfreeze_summary.json) — `atp-checkers`, same-version single-statement ablation, Layer 2 `contract_rel` breakdowns, and `SemantEq-Verif`
 - [`benchmarks/pnv_judge_8models_summary.json`](benchmarks/pnv_judge_8models_summary.json) — 8-model × 3-run downstream judge results on ProofNetVerif `valid` / `test`
 - [`benchmarks/semanteq_verif_judge_8models_summary.json`](benchmarks/semanteq_verif_judge_8models_summary.json) — 8-model × 3-run out-of-distribution judge results on `SemantEq-Verif`
 
-### 1. ProofNetVerif `test` (1,276 compiled pairs: 465 published correct, 811 published incorrect)
+### 1. ProofNetVerif `test` (1,276 compiled pairs: 465 published correct, 811 incorrect)
 
 | Metric | `BEq+` (`v4.8.0`) | `SemantEq-Eval` (`v1.4.2`) | `LeanDiff` (Ours) |
 | :--- | :---: | :---: | :---: |
-| Pairs with a certified conclusion | 238 (18.7%) | 459 (36.0%) | **489 (38.3%)** |
-| Incorrect: certified refutation / vacuity | 0 | 0 | **80 (9.9% of 811)** |
-| Incorrect: certified conclusion other than equiv. | 0 | 127 (15.7%, 1-way) | **167 (20.6% of 811)** |
-| Certified one-way implications | 0 | **217** | 157 |
-| Correct equivs lost if dropped from 3-way union | +7 | +5 | **+21** *(union recall 55.1% $\to$ 59.6%)* |
-| Equivalence precision / recall (%) | 98.7 / 50.5 | **100.0 / 52.0** | 99.6 / 50.8 *(lenient: 98.0 / 52.3)* |
+| Layer 1 certified verdict *(strict / lenient)* | 238 (18.7%) | 459 (36.0%) | **478 / 489 (37.5 / 38.3%)** |
+| — `EQUIVALENT` *(strict TP / FP)* | 235 / 3 | **242 / 0** | 236 / 1 *(lenient: 243 / 5)* |
+| — One-way implication (`cand→ref / ref→cand`) | 0 | **217 (98 + 119)** | 157 (75 + 82) |
+| — Any-side refutation or vacuity | 0 | 0 | **84 (80 inc.; 84 / 84 relabelled)** |
+| **Layer 2 `SEPARATED_COMPONENTS`** | 0 | 0 | **28 (27 inc.; 24 on all-baseline Unknown)** |
+| Correct equivs lost if dropped from 3-way union | +7 | +5 | **+21** *(union recall 55.1% → 59.6%)* |
 
-- **Refutation & relabelling audit:** **80 / 84** refutation/vacuity certificates carry a published `incorrect` label (77 candidate-side, 3 flawed reference Munkres 29.4); all remaining 4 move to `incorrect` under SemantEq's positive-split re-adjudication (**84 / 84**).
-- **Layer 2 component separations:** Where BEq+, SemantEq, and LeanDiff whole-statement checks return no verdict, Layer 2 still pinpoints `SEPARATED_COMPONENTS` on **24 additional pairs** across 7 exercises (all 24 published `incorrect`; 23 / 24 also unflagged by `atp-checkers`; 28 pairs overall on PNV `test`).
-- **Single-statement reference audit:** Confirms **12 / 12** expert-verified false references (`9 / 9` on ProofNet, `3 / 3` on ProofNet#) with 0 false alarms.
+- **Median runtime:** **22.7 s** per pair (mean **36.6 s**).
+- **One-way disambiguation:** **17 / 17 (100%)** accompanied one-way pairs carry an `incorrect` label vs. **70 / 140 (50.0%)** bare one-way pairs; **12 / 12** flawed reference statements refuted on ProofNet (`9/9`) and ProofNet# (`3/3`).
 
-### 2. FormalRx-Test OOD Comparison (1,719 mutually loadable pairs; 1,746 standalone)
+### 2. FormalRx-Test OOD (1,719 mutually loadable pairs; 1,746 standalone)
 
-Evaluated with zero benchmark-specific tuning on the directly loadable simple-header theorem subset (**1,776** of 5,239 misaligned pairs in `LARK-Lab/FormalRx-Test`) under a uniform 35-min per-pair cap (60 s per-proof-attempt cap for `BEq+`):
+Evaluated with zero benchmark-specific tuning on the directly loadable simple-header theorem subset (**1,776** of 5,239 misaligned pairs in `LARK-Lab/FormalRx-Test`):
 
 | Metric / Error Group | `n` | `BEq+` (`v4.30`) | `SemantEq-Eval` (`v4.30`) | `LeanDiff` (Ours) | Union |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **All conclusions other than equivalence** | 1,719 | 0 (0.0%) | 549 (31.9%) | **679 (39.5%)** | **807 (46.9%)** |
+| **Conclusions other than equivalence** | 1,719 | 0 (0.0%) | 549 (31.9%) | **679 (39.5%)** | **807 (46.9%)** |
 | — Candidate falsified / vacuous (`137 + 10`) | 1,719 | 0 | 0 | **147 (8.6%)** | — |
 | — One-way implication (`cand→ref / ref→cand`) | 1,719 | 0 | **549 (382 + 167)** | 490 (333 + 157) | — |
 | — Other refutation / vacuity (both or ref. side) | 1,719 | 0 | 0 | **42 (2.4%)** | — |
+| **Layer 2 `SEPARATED` / `DISJOINT`** | 1,719 | 0 | 0 | **27 (25 on L1-Unknown)** | — |
 | `EQUIVALENT` *(LeanDiff strict / lenient)* | 1,719 | 39 (2.3%) | 41 (2.4%) | 82 / 91 (4.8 / 5.3%) | — |
 | **A1:** Strength-changing (premise, quant.) | 546 | — | **54.0%** | 50.0% | 60.3% |
 | **A2:** Premise, constraint, order, or conn. | 615 | — | 35.9% | **45.9%** | 55.0% |
 | **B:** Object, value, op., range, or concl. | 521 | — | 5.8% | **20.0%** | 23.0% |
 | **C:** Concept (extremum, cardinality, aux.) | 37 | — | 8.1% | **54.1%** | 54.1% |
 
-- `+7.6 pp` over `SemantEq-Eval` (theorem-clustered 95% CI `[+5.3, +9.8]` pp, $p < 10^{-4}$), with **341 / 341 (100%)** directional agreement on shared one-way implications (standalone 1,746-loadable total: `687 / 1,746 = 39.3%`).
+- **+7.6 pp** over `SemantEq-Eval` (theorem-clustered 95% CI `[+5.3, +9.8]` pp, *p* < 10⁻⁴), with **341 / 341 (100%)** directional agreement on shared one-way implications, **95** accompanied one-ways, and **36** in-domain residual refutations (`⊢ ¬R`). Standalone 1,746-loadable coverage is **687 / 1,746 (39.3%)**.
+- **Runtime comparison:** Across all 1,776 pairs, end-to-end wall-clock runtime is nearly identical (**7.4 h** for LeanDiff vs. **7.5 h** for `SemantEq-Eval`). A 35-minute per-pair watchdog serves strictly as a runaway guard (triggered on **2.2%** of LeanDiff pairs vs. **0.6%** for SemantEq); non-timeout per-pair medians are **104.8 s** for LeanDiff (**40.1–41.8 s** on certified refutations and equivalences) versus **60.3 s** for `SemantEq-Eval`, despite LeanDiff running oversubscribed (24 shards on 16 physical cores with raw-header elaboration and `--eval-downstream`) while SemantEq ran undersubscribed (20 lanes on 28 physical cores with normalized `import Mathlib` headers).
 
 <details>
 <summary>Full FormalRx breakdown across all 25 present error types (1,719 mutually loadable pairs)</summary>
 
 Three of FormalRx's 28 misaligned categories have zero pairs in the 1,776-pair simple-header subset because all instances require local Mathlib context or non-theorem headers: *Exponent/Power Error*, *Infinity Misinterpretation*, and *Integration/Differentiation Confusion*.
 
-| Grp | Error Type | `n` | `LeanDiff` (Rate) | Ref/Vac | `SemantEq` (Rate) | Union (Rate) |
+| Grp | Error Type | `n` | `SemantEq` (Rate) | Ref/Vac | `LeanDiff` (Rate) | Union (Rate) |
 | :---: | :--- | ---: | ---: | ---: | ---: | ---: |
-| A1 | Missing Premise | 265 | 170 (64.2%) | 33 | **190 (71.7%)** | 200 (75.5%) |
-| A1 | Quantifier Weakening | 164 | 52 (31.7%) | 11 | **53 (32.3%)** | 69 (42.1%) |
+| A1 | Missing Premise | 265 | **190 (71.7%)** | 33 | 170 (64.2%) | 200 (75.5%) |
+| A1 | Quantifier Weakening | 164 | **53 (32.3%)** | 11 | 52 (31.7%) | 69 (42.1%) |
 | A1 | Quantifier Strengthening | 90 | 31 (34.4%) | 9 | 31 (34.4%) | 39 (43.3%) |
-| A1 | Redundant Premise | 27 | 20 (74.1%) | 4 | **21 (77.8%)** | 21 (77.8%) |
-| A2 | Positivity Constraint Error | 226 | **121 (53.5%)** | 31 | 105 (46.5%) | 137 (60.6%) |
-| A2 | Partial Order Error | 124 | **47 (37.9%)** | 7 | 15 (12.1%) | 50 (40.3%) |
-| A2 | Logical Connective Misuse | 103 | 54 (52.4%) | 13 | **65 (63.1%)** | 79 (76.7%) |
-| A2 | Bound Constraint Error | 62 | **28 (45.2%)** | 8 | 21 (33.9%) | 36 (58.1%) |
-| A2 | Incorrect Premise | 50 | **24 (48.0%)** | 4 | 8 (16.0%) | 26 (52.0%) |
-| A2 | Domain Constraint Error | 48 | **8 (16.7%)** | 1 | 7 (14.6%) | 10 (20.8%) |
+| A1 | Redundant Premise | 27 | **21 (77.8%)** | 4 | 20 (74.1%) | 21 (77.8%) |
+| A2 | Positivity Constraint Error | 226 | 105 (46.5%) | 31 | **121 (53.5%)** | 137 (60.6%) |
+| A2 | Partial Order Error | 124 | 15 (12.1%) | 7 | **47 (37.9%)** | 50 (40.3%) |
+| A2 | Logical Connective Misuse | 103 | **65 (63.1%)** | 13 | 54 (52.4%) | 79 (76.7%) |
+| A2 | Bound Constraint Error | 62 | 21 (33.9%) | 8 | **28 (45.2%)** | 36 (58.1%) |
+| A2 | Incorrect Premise | 50 | 8 (16.0%) | 4 | **24 (48.0%)** | 26 (52.0%) |
+| A2 | Domain Constraint Error | 48 | 7 (14.6%) | 1 | **8 (16.7%)** | 10 (20.8%) |
 | A2 | Variable Constraint Error | 2 | 0 (0.0%) | 0 | 0 (0.0%) | 0 (0.0%) |
-| B | Coefficient/Constant Error | 90 | **24 (26.7%)** | 18 | 0 (0.0%) | 24 (26.7%) |
-| B | Range Error | 88 | **14 (15.9%)** | 9 | 1 (1.1%) | 14 (15.9%) |
-| B | Operator Precedence Error | 87 | **16 (18.4%)** | 13 | 0 (0.0%) | 16 (18.4%) |
-| B | Conclusion Error | 83 | **27 (32.5%)** | 9 | 22 (26.5%) | 40 (48.2%) |
-| B | Range Shift | 64 | **6 (9.4%)** | 4 | 2 (3.1%) | 6 (9.4%) |
-| B | Operator Confusion | 28 | **2 (7.1%)** | 2 | 0 (0.0%) | 2 (7.1%) |
-| B | Index/Subscript Error | 24 | **3 (12.5%)** | 1 | 1 (4.2%) | 3 (12.5%) |
-| B | Function Confusion | 21 | **4 (19.0%)** | 3 | 2 (9.5%) | 6 (28.6%) |
-| B | Object Type Error | 18 | **7 (38.9%)** | 6 | 2 (11.1%) | 8 (44.4%) |
-| B | Truncation Error | 18 | **1 (5.6%)** | 1 | 0 (0.0%) | 1 (5.6%) |
-| C | Extremum Concept Error | 26 | **17 (65.4%)** | 1 | 3 (11.5%) | 17 (65.4%) |
-| C | Cardinality Error | 6 | **3 (50.0%)** | 1 | 0 (0.0%) | 3 (50.0%) |
+| B | Coefficient/Constant Error | 90 | 0 (0.0%) | 18 | **24 (26.7%)** | 24 (26.7%) |
+| B | Range Error | 88 | 1 (1.1%) | 9 | **14 (15.9%)** | 14 (15.9%) |
+| B | Operator Precedence Error | 87 | 0 (0.0%) | 13 | **16 (18.4%)** | 16 (18.4%) |
+| B | Conclusion Error | 83 | 22 (26.5%) | 9 | **27 (32.5%)** | 40 (48.2%) |
+| B | Range Shift | 64 | 2 (3.1%) | 4 | **6 (9.4%)** | 6 (9.4%) |
+| B | Operator Confusion | 28 | 0 (0.0%) | 2 | **2 (7.1%)** | 2 (7.1%) |
+| B | Index/Subscript Error | 24 | 1 (4.2%) | 1 | **3 (12.5%)** | 3 (12.5%) |
+| B | Function Confusion | 21 | 2 (9.5%) | 3 | **4 (19.0%)** | 6 (28.6%) |
+| B | Object Type Error | 18 | 2 (11.1%) | 6 | **7 (38.9%)** | 8 (44.4%) |
+| B | Truncation Error | 18 | 0 (0.0%) | 1 | **1 (5.6%)** | 1 (5.6%) |
+| C | Extremum Concept Error | 26 | 3 (11.5%) | 1 | **17 (65.4%)** | 17 (65.4%) |
+| C | Cardinality Error | 6 | 0 (0.0%) | 1 | **3 (50.0%)** | 3 (50.0%) |
 | C | Auxiliary Construction Error | 4 | 0 (0.0%) | 0 | 0 (0.0%) | 0 (0.0%) |
 | C | Geometric Relationship Error | 1 | 0 (0.0%) | 0 | 0 (0.0%) | 0 (0.0%) |
-| **All** | **Total (25 present categories)** | **1,719** | **679 (39.5%)** | **189** | **549 (31.9%)** | **807 (46.9%)** |
+| **All** | **Total (25 present categories)** | **1,719** | **549 (31.9%)** | **189** | **679 (39.5%)** | **807 (46.9%)** |
 
 </details>
 
-### 3. Single-Statement Refutation (`atp-checkers` & Ablation) and `SemantEq-Verif`
+### 3. Block 1 Refutation (`atp-checkers` & Ablation) and `SemantEq-Verif`
 
 1. **Single-statement refutation & same-toolchain ablation (`4,732` unique statements across PNV `test` and FormalRx):**
 
-| Dataset / Tool (Toolchain) | Completed (pred/ref) | Cand. (Inc.) | Any (Inc.) | Overlap vs. Pairwise (`Sh / LD / Tool`) |
+| Dataset / Tool (Toolchain) | Completed (P / R) | Cand. (Inc.) | Any (Inc.) | Overlap vs. Pairwise (`Sh / LD / Tool`) |
 | :--- | :---: | :---: | :---: | :---: |
-| **PNV test** (`1,276`; Pairwise LD: cand 81 [77], any 84 [80]) | | | | |
-| `atp-checkers` (`v4.30.0-rc2`, proven CEx/Vac) | 1275 / 1276 | 37 (34) | 37 (34) | 26 / 58 / 11 *(6 decide, 5 Plausible)* |
-| `LeanDiff sanity` ablation (`v4.36.0`) | 1274 / 1270 | 83 (77) | 86 (80) | 84 / 0 / 2 *(2 dual-false equivs)* |
+| **PNV `test`** (`1,276`; Pairwise LD: cand 81 [77], any 84 [80]) | | | | |
+| `atp-checkers` (`v4.30-rc2`, proven CEx/Vac) | 1275 / 1276 | 37 (34) | 37 (34) | 26 / **58** / 11 *(6 decide, 5 Plausible)* |
+| `LeanDiff single-stmt` (`v4.36.0`) | 1274 / 1270 | **83 (77)** | **86 (80)** | 84 / 0 / 2 *(2 dual-false equivs)* |
 | **FormalRx** (`1,719`; Pairwise LD: cand 172, any 189) | | | | |
-| `atp-checkers` (`v4.30.0-rc2`, proven CEx/Vac) | 1681 / 1681 | 62 (62) | 66 (66) | 54 / 135 / 12 *(8 decide, 4 Plausible)* |
-| `LeanDiff sanity` ablation (`v4.36.0`) | 1711 / 1714 | 177 (177) | 194 (194) | 189 / 0 / 5 *(3 dual-false, 2 crashed)* |
+| `atp-checkers` (`v4.30-rc2`, proven CEx/Vac) | 1681 / 1681 | 62 | 66 | 54 / **135** / 12 *(8 decide, 4 Plausible)* |
+| `LeanDiff single-stmt` (`v4.36.0`) | 1711 / 1714 | **177** | **194** | 189 / 0 / 5 *(3 dual-false, 2 crashed)* |
 
-- `LeanDiff sanity` recovers **84 / 84** (PNV test) and **189 / 189** (FormalRx) Layer 1 refutations, confirming that whole-statement refutations come from single-statement search while pairwise comparison adds equivalence, one-way implications, and Layer 2 `SEPARATED_COMPONENTS` (**28** PNV test pairs; **6** FormalRx pairs).
+- `LeanDiff single-stmt` recovers **84 / 84** (PNV `test`) and **189 / 189** (FormalRx) Layer 1 refutations, confirming that whole-statement refutations come from single-statement search while pairwise comparison adds equivalence, one-way implications, and Layer 2 separations (**28** PNV `test`; **27** FormalRx).
 
 2. **Competition & research benchmark: `SemantEq-Verif` (`226` IMO, Putnam, and Erdős pairs: `92` equiv, `134` non-equiv; `210 / 226` `OK` on `v4.36.0`):**
 
-| Metric / Diagnostic Category | `BEq+` (`v4.30`) | `SemantEq-Eval` (`v4.30`) | `LeanDiff strict` (`v4.36.0`) |
+| Metric / Diagnostic Category | `BEq+` (`v4.30`) | `SemantEq-Eval` (`v4.30`) | `LeanDiff` (`v4.36.0`) |
 | :--- | :---: | :---: | :---: |
 | Equivalent (92): TP / FP | 21 / 0 | 23 / 0 | 24 / 1 *(3-way union: 25 / 92)* |
 | Equivalent (92): Precision / Recall | 100.0% / 22.8% | 100.0% / 25.0% | 96.0% / 26.1% |
 | Non-equiv. (134): One-way (`cand→ref / ref→cand`) | 0 | 18 (10 + 8) | **22 (9 + 13)** *(11/11 shared agree)* |
-| Non-equiv. (134): Candidate refuted ($\neg S_2$) | 0 | 0 | **7** *(5 IMO/Putnam, 2 Erdős)* |
+| Non-equiv. (134): Candidate refuted (`¬S₂`) | 0 | 0 | **7** *(5 IMO/Putnam, 2 Erdős)* |
 | Non-equiv. (134): `SEPARATED_COMPONENTS` | 0 | 0 | **9** *(3 IMO problems)* |
 
-### 4. Downstream LLM Judges (8 Open Models, 4B–685B, 3 Runs per Arm)
+### 4. Downstream LLM Judges (8 Open-Weight Models, 4B–685B, 3 Runs per Arm)
 
-Passing only kernel-proved outputs (`Proved-only`, omitting unresolved $R$) under an identical prompt and gating template across 8 open-weight models (`4B` to `685B`, temperature 0, mean gain in percentage points vs. `Alone`):
+Passing only kernel-proved outputs (**LeanDiff Proved-only**, suppressing unresolved `R`) under an identical prompt and gating template across 8 open-weight models (`4B`–`685B`, temperature 0; `Direct` = unassisted baseline without tool output):
 
-1. **ProofNetVerif `test` (`1,276` pairs, 7-arm paired comparison):**
+1. **ProofNetVerif `test` (`1,276` pairs; 513 gated by LeanDiff; baseline columns show gain in pp over `Direct`):**
 
-| Model | `Alone` (%) | `+LeanDiff` (%) | Gain | `+BEq+` | `+B∪ATP` | `+Sem. (eq.)` | `+Sem. (all)` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Gemma 3 4B | 72.2 | 76.8 | **+4.6** | +2.5 | +3.0 | +2.8 | +2.9 |
-| Llama 3.1 8B | 46.6 | 48.2 | **+1.6** | +0.3 | +1.0 | +0.3 | +0.9 |
-| Mistral Small 24B | 77.5 | 79.8 | **+2.4** | +0.6 | +0.6 | +0.4 | +0.6 |
-| Gemma 4 26B | 83.0 | 84.0 | **+1.0** | +0.1 | +0.1 | +0.2 | +0.3 |
-| Llama 3.3 70B | 83.1 | 83.4 | +0.3 | +0.7 | **+0.8** | +0.5 | -0.3 |
-| Qwen 2.5 72B | 80.3 | 82.4 | **+2.1** | +0.8 | +1.0 | +0.8 | -0.2 |
-| Qwen3 235B-A22B | 84.5 | 85.4 | **+0.9** | +0.4 | +0.4 | +0.4 | +0.1 |
-| DeepSeek V3.2 | 86.8 | 86.8 | 0.0 | **+0.1** | **+0.1** | **+0.1** | **+0.1** |
+| Model | Direct (%) | BEq+ | B∪ATP | Sem. (eq.) | Sem. (all) | **LeanDiff Acc.** | **Gain** | **95% CI** | **Bal.** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Gemma 3 4B | 72.2 | +2.5 | +3.0 | +2.8 | +2.9 | 76.8 | **+4.6 ± 0.2** | [+2.6, +6.7] | +4.7 |
+| Llama 3.1 8B | 46.6 | +0.3 | +1.0 | +0.3 | +0.9 | 48.2 | **+1.6 ± 0.2** | [+0.3, +3.0] | +1.3 |
+| Mistral Small 24B | 77.5 | +0.6 | +0.6 | +0.4 | +0.6 | 79.8 | **+2.4 ± 0.4** | [+0.7, +4.2] | +1.7 |
+| Gemma 4 26B | 83.0 | +0.1 | +0.1 | +0.2 | +0.3 | 84.0 | **+1.0 ± 0.2** | [-0.3, +2.4] | +0.5 |
+| Llama 3.3 70B | 83.1 | +0.7 | **+0.8** | +0.5 | -0.3 | 83.4 | +0.3 ± 0.2 | [-1.4, +2.2] | -0.1 |
+| Qwen 2.5 72B | 80.3 | +0.8 | +1.0 | +0.8 | -0.2 | 82.4 | **+2.1 ± 0.4** | [+0.5, +3.9] | +1.9 |
+| Qwen3 235B-A22B | 84.5 | +0.4 | +0.4 | +0.4 | +0.1 | 85.4 | **+0.9 ± 0.3** | [-0.1, +2.2] | +0.8 |
+| DeepSeek V3.2 | 86.8 | **+0.1** | **+0.1** | **+0.1** | **+0.1** | 86.8 | 0.0 ± 0.8 | [-0.7, +0.7] | -0.1 |
 
-- Leads all external baseline arms on **6 / 8** models overall and **8 / 8** across the 418-pair decisive-certificate union (`+1.0` to `+13.5` pp over `Alone`; `+0.6` to `+4.9` pp above the best baseline per model). Across **+493** net correct test judgments in 24 runs (`943` fixed / `450` broken), gains come from separation/domain witnesses (**+203** on 41 pairs, including **+22.4 pp** over character-identical `+Sem. (all)` one-way prompts on 11 shared pairs), refutation/vacuity (**+201** on 84 pairs), and equivalence (**+183** on 248 pairs), partially offset by bare one-way implications (**-94** on 140 pairs).
+- **Highlights:** Leads all external baselines on **6 / 8** models overall and **8 / 8** across the 418-pair decisive-certificate union (`+1.0` to `+13.5` pp over `Direct`). Across 24 runs (`+493` net fixes: 943 fixed / 450 broken), gains come from separation/domain diagnostics (**+203**, including **+22.4 pp** over byte-identical `Sem. (all)` one-way prompts on 11 shared pairs), refutations/vacuities (**+201**), and equivalences (**+183**), whereas bare one-way implications lose **-94** and un-gated `LeanDiff (Full)` loses **-251** on unresolved `R`. In a 3-model witness-stripping pilot (`122` concrete-witness pairs), proved abstract diagnostic labels explain most binary accuracy gains over `Direct`, while explicit witnesses supply inspectable mathematical evidence.
 
-2. **Out-of-distribution `SemantEq-Verif` (`226` IMO, Putnam, and Erdős pairs, 6-arm comparison):**
+2. **Out-of-distribution `SemantEq-Verif` (`226` IMO, Putnam, and Erdős pairs; 67 gated by LeanDiff):**
 
-| Model | `Alone` (%) | `+LeanDiff` (%) | Gain | `+BEq+` | `+Sem. (eq.)` | `+Sem. (all)` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Gemma 3 4B | 59.7 | 63.9 | **+4.1** | +2.4 | +2.8 | +2.7 |
-| Llama 3.1 8B | 44.0 | 43.7 | -0.3 | 0.0 | 0.0 | **+0.6** |
-| Mistral Small 24B | 61.2 | 62.7 | **+1.5** | +0.3 | +0.3 | -1.0 |
-| Gemma 4 26B | 71.4 | 73.9 | **+2.5** | +0.1 | +0.1 | +0.9 |
-| Llama 3.3 70B | 71.5 | 73.5 | **+1.9** | 0.0 | 0.0 | -1.3 |
-| Qwen 2.5 72B | 66.1 | 67.6 | **+1.5** | +0.4 | +0.4 | -1.9 |
-| Qwen3 235B-A22B | 67.1 | 70.1 | **+2.9** | 0.0 | 0.0 | -0.7 |
-| DeepSeek V3.2 | 78.2 | 78.8 | **+0.6** | **+0.6** | **+0.6** | +0.3 |
+| Model | Direct (%) | BEq+ | Sem. (eq.) | Sem. (all) | **LeanDiff Acc.** | **Gain** | **95% CI** | **Bal.** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Gemma 3 4B | 59.7 | +2.4 | +2.8 | +2.7 | 63.9 | **+4.1 ± 0.7** | [+0.9, +7.8] | +4.6 |
+| Llama 3.1 8B | 44.0 | 0.0 | 0.0 | **+0.6** | 43.7 | -0.3 ± 0.3 | [-2.9, +1.8] | -0.6 |
+| Mistral Small 24B | 61.2 | +0.3 | +0.3 | -1.0 | 62.7 | **+1.5 ± 1.0** | [-2.4, +5.5] | +1.2 |
+| Gemma 4 26B | 71.4 | +0.1 | +0.1 | +0.9 | 73.9 | **+2.5 ± 0.7** | [-0.9, +5.4] | +1.9 |
+| Llama 3.3 70B | 71.5 | 0.0 | 0.0 | -1.3 | 73.5 | **+1.9 ± 0.3** | [-1.5, +6.0] | +1.2 |
+| Qwen 2.5 72B | 66.1 | +0.4 | +0.4 | -1.9 | 67.6 | **+1.5 ± 0.7** | [-1.8, +4.9] | +1.4 |
+| Qwen3 235B-A22B | 67.1 | 0.0 | 0.0 | -0.7 | 70.1 | **+2.9 ± 1.6** | [-0.6, +7.3] | +2.3 |
+| DeepSeek V3.2 | 78.2 | **+0.6** | **+0.6** | +0.3 | 78.8 | **+0.6 ± 0.5** | [-1.0, +2.2] | +0.7 |
 
-- Improves **7 / 8** models and beats all external baselines on **6 / 8** (tying equivalence baselines on DeepSeek V3.2 at `+0.6` pp), lifting Llama 3.3 70B (`+1.9` pp) and Qwen3 235B-A22B (`+2.9` pp) where equivalence baselines give `0.0` pp. Across **+100** net correct judgments in 24 runs (`192` fixed / `92` broken), gains are driven by 9 IMO `SEPARATED_COMPONENTS` pairs (**+61**) and 7 candidate refutations (**+53**), plus equivalences (**+10**), partially offset by bare one-way implications (**-25**).
+- Improves **7 / 8** models and outperforms all external baselines on **6 / 8**, lifting Llama 3.3 70B (`+1.9` pp) and Qwen3 235B-A22B (`+2.9` pp) where equivalence baselines yield `0.0` pp, while `Sem. (all)` turns negative on four 24B–235B judges (`-25` net judgments on bare one-way pairs vs. `+62` component separation and `+53` refutation).
 
 ---
 
@@ -235,7 +299,7 @@ Passing only kernel-proved outputs (`Proved-only`, omitting unresolved $R$) unde
 Third-party benchmark datasets and external scripts are **not redistributed** inside this repository. Use [`scripts/download_benchmarks.py`](scripts/download_benchmarks.py) to fetch upstream artifacts directly:
 
 | Resource | Upstream Source | License | Redistribution Status |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `ProofNetVerif` | `PAug/ProofNetVerif` (HuggingFace) | MIT (card) + textbook informal problems | Downloaded via script |
 | `ProofNet-Verified` | `marcusm117/ProofNet-Verified` (`57c4e00`) | Apache-2.0 | Downloaded via script |
 | `FormalRx-Test` | `LARK-Lab/FormalRx-Test` (HuggingFace) | Upstream dataset terms | Not bundled (fetched from HuggingFace) |
@@ -249,11 +313,10 @@ All bundled synthetic examples in [`examples/demo.jsonl`](examples/demo.jsonl) a
 
 ## Known Limitations
 
-1. **Truth collapse & dual-false masking:** `strict` mode filters whole-statement truth collapses (`any_side_proved = true`), but cannot prevent classical *sub-goal* collapses inside biconditionals (9 observed on FormalRx) and does not filter *dual-false* pairs where `EQUIVALENT` returns before `BOTH_FALSIFIED` with `any_side_proved = false` (5 pairs observed across PNV `test` and FormalRx, whose single-statement refutations are suppressed from the top-level verdict).
-2. **About half of pairs remain `UNKNOWN`:** Primarily due to incompatible binder signatures or search/alignment budget limits (~half of pairs across ProofNetVerif and FormalRx yield no certified conclusion; coverage on FormalRx climbs from 14.2% at 60 s to 39.5% at 35 min).
-3. **Frontier-judge ceiling & FormalRx judge scope:** Even where `SemantEq-Verif` restores headroom for 70B–235B judges (`+1.9` / `+2.9` pp), gains on DeepSeek V3.2 remain modest (`0.0` pp on PNV `test`; `+0.6` pp on `SemantEq-Verif`); FormalRx pairs lack second-statement counterparts for `Aligned` entries and are 100% negative on the loadable `Misaligned` set, so downstream judge tests focus on PNV and `SemantEq-Verif`.
-4. **Lean / Mathlib toolchain pin:** Verified on Lean `v4.36.0` / Mathlib `v4.36.0`. Porting to other Lean releases requires updating `lean-toolchain` and metaprogramming APIs.
-5. **Cross-toolchain evaluation & baseline versions:** Archived `BEq+` runs span Lean `v4.8.0` (ProofNetVerif) and `v4.30.0-rc1` (FormalRx / SemantEq-Verif), `SemantEq` runs span `v4.30`, `atp-checkers` ran on `v4.30.0-rc2`, and 14 pairs in `SemantEq-Verif` failed elaboration when moved to `v4.36.0` alongside 2 timeout/crash runs.
+1. **Truth collapse & dual-false masking:** `strict` mode filters whole-statement truth collapses (`any_side_proved = true`), but cannot prevent classical *sub-goal* collapses inside biconditionals (9 observed on FormalRx, 6 flagged by Layer 2 `LEFT_BROADER_DOMAIN` via cross-layer arbitration) and does not filter *dual-false* pairs where `EQUIVALENT` returns before `BOTH_FALSIFIED` with `any_side_proved = false` (5 pairs observed across PNV `test` and FormalRx).
+2. **About half of pairs remain `UNKNOWN` at Layer 1:** Primarily due to incompatible binder signatures (e.g., 459/787 `Unknown` pairs on PNV `test`) or implication search hitting the tail up to the 35-min runaway watchdog on FormalRx.
+3. **Frontier-judge ceiling & FormalRx judge scope:** Even where `SemantEq-Verif` restores headroom for 70B–235B judges (`+1.9` / `+2.9` pp), gains on DeepSeek V3.2 remain modest (`0.0` pp on PNV `test`; `+0.6` pp on `SemantEq-Verif`); FormalRx lacks second-statement pairs for `Aligned` entries, so judge evaluation focuses on PNV and `SemantEq-Verif`.
+4. **Lean / Mathlib toolchain pin:** Verified on Lean `v4.36.0` / Mathlib `v4.36.0`; archived baselines span `v4.8.0`, `v4.30`, `v4.30.0-rc1`, and `v4.30.0-rc2`.
 
 ---
 
