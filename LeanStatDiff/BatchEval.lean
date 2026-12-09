@@ -18,6 +18,8 @@ structure BatchInputRow where
   deriving Inhabited
 
 structure BatchEvalRecord where
+  pass2Diag : Option Pass2Diag := none
+  universeMismatchInferences : Option Nat := none
   sampleId : String
   problemId : String
   status : String               -- "OK" | "PRED_COMPILE_ERROR" | "REF_ENV_SKIPPED"
@@ -74,10 +76,24 @@ structure BatchEvalRecord where
   overallCertTheorem            : Option String := none
   refElaborated                 : Option StmtElaborationInfo := none
   predElaborated                : Option StmtElaborationInfo := none
+  -- v2 3-layer non-overwriting output (Layer 1: statement_truth, Layer 2: logical_relation, Layer 3: structural_diff)
+  statementTruth                : Option StatementTruthLayer := none
+  logicalRelation               : Option LogicalRelationLayer := none
+  structuralDiff                : Option StructuralDiffLayer := none
+  s1Refuted                     : Bool := false
+  s1RefuteWitness               : Option String := none
+  s2Refuted                     : Bool := false
+  s2RefuteWitness               : Option String := none
+  equivProvedDirectly           : Bool := false
+  aImpliesBProvedDirectly       : Bool := false
+  bImpliesAProvedDirectly       : Bool := false
   deriving Repr, Inhabited
 
 instance : ToJson BatchEvalRecord where
   toJson r := Json.mkObj [
+    ("schema_version", toJson (2 : Nat)),
+    ("pass2_diag", toJson r.pass2Diag),
+    ("universe_mismatch_inferences", toJson r.universeMismatchInferences),
     ("sample_id", toJson r.sampleId),
     ("problem_id", toJson r.problemId),
     ("status", toJson r.status),
@@ -133,7 +149,17 @@ instance : ToJson BatchEvalRecord where
     ("overall_cert_kind", toJson r.overallCertKind),
     ("overall_cert_theorem", toJson r.overallCertTheorem),
     ("ref_elaborated", toJson r.refElaborated),
-    ("pred_elaborated", toJson r.predElaborated)
+    ("pred_elaborated", toJson r.predElaborated),
+    ("statement_truth", toJson r.statementTruth),
+    ("logical_relation", toJson r.logicalRelation),
+    ("structural_diff", toJson r.structuralDiff),
+    ("s1_refuted", toJson r.s1Refuted),
+    ("s1_refute_witness", toJson r.s1RefuteWitness),
+    ("s2_refuted", toJson r.s2Refuted),
+    ("s2_refute_witness", toJson r.s2RefuteWitness),
+    ("equiv_proved_directly", toJson r.equivProvedDirectly),
+    ("a_implies_b_proved_directly", toJson r.aImpliesBProvedDirectly),
+    ("b_implies_a_proved_directly", toJson r.bImpliesAProvedDirectly)
   ]
 
 private def getJsonStr? (j : Json) (keys : List String) : Option String := do
@@ -577,9 +603,10 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
       maxHeartbeats := 0
     }
     let coreState : Core.State := { env := rowEnv }
+    let diag ← IO.mkRef ({} : Pass2Diag)
     try
       let act : TermElabM (DiffResult × Option (Expr × Expr) × Option Bool × Option String × Option Bool × Option String) := do
-        let (res, rPair?) ← compareExprsWithResidualProof ty1 ty2 none none
+        let (res, rPair?) ← compareExprsWithResidualProof ty1 ty2 none none (some diag)
         let isOpen :=
           res.verdict == Verdict.unknown || res.verdict == Verdict.impliesLeftOnly || res.verdict == Verdict.impliesRightOnly
         if evalDownstream && isOpen then
@@ -608,7 +635,10 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
           return (res, rPair?, none, none, none, none)
       let ((res : DiffResult), rPair?, dsDirectSolved?, dsDirectTac?, dsResSolved?, dsResTac?) :=
         (← (act.run' {} {}).toIO coreCtx coreState).1
-      let _ := rPair?
+      let s1Ref := (res.statementTruth.map (fun t => t.left.status == .refutedFalse)).getD false
+      let s2Ref := (res.statementTruth.map (fun t => t.right.status == .refutedFalse)).getD false
+      let s1RefWit? := res.statementTruth.bind (·.left.witness)
+      let s2RefWit? := res.statementTruth.bind (·.right.witness)
       let t1 ← IO.monoMsNow
       return ({
         sampleId := row.sampleId
@@ -667,6 +697,18 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
         overallCertTheorem := (res.overallRelationV1.bind (fun (ov : OverallRelationV1) => ov.certificate)).map (fun (kc : KernelCert) => kc.theoremType)
         refElaborated := refElab?
         predElaborated := predElab?
+        universeMismatchInferences := some res.universeMismatchInferences
+        pass2Diag := res.pass2Diag
+        statementTruth := res.statementTruth
+        logicalRelation := res.logicalRelation
+        structuralDiff := res.structuralDiff
+        s1Refuted := s1Ref
+        s1RefuteWitness := s1RefWit?
+        s2Refuted := s2Ref
+        s2RefuteWitness := s2RefWit?
+        equivProvedDirectly := (res.logicalRelation.map (·.equivProvedDirectly)).getD false
+        aImpliesBProvedDirectly := (res.logicalRelation.map (·.aImpliesBProvedDirectly)).getD false
+        bImpliesAProvedDirectly := (res.logicalRelation.map (·.bImpliesAProvedDirectly)).getD false
       }, res.kernelCert)
     catch ex =>
       let errStr := toString ex
@@ -681,6 +723,7 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
         datasetCorrect := row.datasetCorrect
         verdict := some .unknown
         method := "runtime-fallback"
+        pass2Diag := some (← diag.get)
         hasCert := false
         certKind := none
         contractRel := .none
@@ -822,6 +865,15 @@ def runBatchEvalJsonl (baseEnv : Environment) (inPath outPath : String)
   let handle ← IO.FS.Handle.mk outFp mode
 
   let totalAssigned := rows.size
+  -- Pre-warm Mathlib's `exact?` DiscrTree once before row 0 so every row across all shards
+  -- runs with the exact same fixed `exactSearchFixedHeartbeats` budget (12M heartbeats).
+  if totalAssigned > 0 then
+    let warmCtx : Core.Context := {
+      fileName := "<stat-diff-warmup>"
+      fileMap := FileMap.ofString ""
+      maxHeartbeats := 0
+    }
+    let _ ← (warmupExactSearch.run' {} {}).toIO warmCtx { env := baseEnv }
   let mut processed := 0
   let mut newlyRun := 0
   let mut compiled := 0

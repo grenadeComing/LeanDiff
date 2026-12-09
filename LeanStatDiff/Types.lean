@@ -12,6 +12,8 @@ inductive Verdict where
   | equivalent          -- Literal `S₁ ↔ S₂` certified in synchronous C++ kernel
   | leftTrueRightFalse  -- Literal `S₁ ∧ ¬S₂` certified (proved inequivalent)
   | rightTrueLeftFalse  -- Literal `¬S₁ ∧ S₂` certified (proved inequivalent)
+  | bothDirections      -- Both implication templates, possibly with distinct premise specializations.
+  | bothTrue            -- Literal A ∧ B certified.
   | bothFalsified       -- Literal `¬S₁ ∧ ¬S₂` certified (both false)
   | leftFalsified       -- Literal `¬S₁` certified (`S₂` status open)
   | rightFalsified      -- Literal `¬S₂` certified (`S₁` status open)
@@ -29,6 +31,8 @@ def toCode : Verdict → String
   | .equivalent         => "EQUIVALENT"
   | .leftTrueRightFalse => "LEFT_TRUE_RIGHT_FALSE"
   | .rightTrueLeftFalse => "RIGHT_TRUE_LEFT_FALSE"
+  | .bothDirections     => "BOTH_DIRECTIONS_PROVED"
+  | .bothTrue           => "BOTH_TRUE"
   | .bothFalsified      => "BOTH_FALSIFIED"
   | .leftFalsified      => "LEFT_FALSIFIED"
   | .rightFalsified     => "RIGHT_FALSIFIED"
@@ -108,6 +112,46 @@ instance : ToJson BindingAssignment where
     ("value", toJson a.value)
   ]
 
+structure UnresolvedAssignment where
+  queryId : Nat
+  assignments : Array BindingAssignment
+  sources : Array String
+  deriving Repr, BEq, Inhabited, ToJson
+
+/-- Per-sample diagnostic counters for Pass-2 generic witness search. -/
+structure Pass2Diag where
+  queriesStarted      : Nat := 0
+  queriesSkippedNoNew : Nat := 0
+  queriesWitnessHit   : Nat := 0
+  leafSent            : Nat := 0
+  leafProved          : Nat := 0
+  leafDisproved       : Nat := 0
+  leafUnresolved      : Nat := 0
+  unresolvedAssignments : Array UnresolvedAssignment := #[]
+  unresolvedGoals : Array (Nat × String) := #[]
+  certVerified        : Nat := 0
+  certLiftFailed      : Nat := 0
+  leafProvedSources   : Array String := #[]
+  certVerifiedSources : Array String := #[]
+  deriving Repr, BEq, Inhabited
+
+instance : ToJson Pass2Diag where
+  toJson d := Json.mkObj [
+    ("queries_started", toJson d.queriesStarted),
+    ("queries_skipped_no_new", toJson d.queriesSkippedNoNew),
+    ("queries_witness_hit", toJson d.queriesWitnessHit),
+    ("leaf_sent", toJson d.leafSent),
+    ("leaf_proved", toJson d.leafProved),
+    ("leaf_disproved", toJson d.leafDisproved),
+    ("leaf_unresolved", toJson d.leafUnresolved),
+    ("unresolved_assignments", toJson d.unresolvedAssignments),
+    ("unresolved_goals", toJson d.unresolvedGoals),
+    ("cert_verified", toJson d.certVerified),
+    ("cert_lift_failed", toJson d.certLiftFailed),
+    ("leaf_proved_sources", toJson d.leafProvedSources),
+    ("cert_verified_sources", toJson d.certVerifiedSources)
+  ]
+
 /-- Real Lean C++ kernel certificate (`Lean.addDeclCore`) attached to a certified claim. -/
 structure KernelCert where
   certKind     : String
@@ -116,6 +160,7 @@ structure KernelCert where
   axioms       : Array String := #[]
   levelParams  : Array String := #[]
   theoremExpr  : Option Expr := none
+  proofExpr    : Option Expr := none
   deriving Repr, BEq, Inhabited
 
 instance : ToJson KernelCert where
@@ -208,6 +253,8 @@ structure SanityReport where
   domainHazards : Array DomainHazardItem := #[]
   counterexample : Option (Array BindingAssignment) := none
   truthCert : Option KernelCert := none
+  vacuousTruthCert : Option KernelCert := none
+  normalizationFallback : Bool := false
   redundantCert : Option KernelCert := none
   deriving Repr, Inhabited
 
@@ -223,6 +270,7 @@ instance : ToJson SanityReport where
     ("domainHazards", toJson r.domainHazards),
     ("counterexample", toJson r.counterexample),
     ("truthCert", toJson r.truthCert),
+    ("normalization_fallback", toJson r.normalizationFallback),
     ("redundantCert", toJson r.redundantCert)
   ]
 
@@ -510,8 +558,251 @@ instance : ToJson StmtElaborationInfo where
     ("full_stmt_roundtrip", toJson s.fullStmtRoundtrip)
   ]
 
+inductive SideTruthStatus where
+  | unresolved | provedTrue | refutedFalse | vacuousTrue
+  deriving Repr, BEq, Inhabited
+
+def SideTruthStatus.toCode : SideTruthStatus → String
+  | .unresolved => "OPEN"
+  | .provedTrue => "PROVED_TRUE"
+  | .refutedFalse => "REFUTED_FALSE"
+  | .vacuousTrue => "VACUOUS_TRUE"
+
+instance : ToJson SideTruthStatus := ⟨fun s => toJson s.toCode⟩
+instance : ToString SideTruthStatus := ⟨SideTruthStatus.toCode⟩
+
+inductive TruthSource where
+  | standalone | vacuity | wholeStatement | derivedFromImplication
+  deriving Repr, BEq, Inhabited
+
+def TruthSource.toCode : TruthSource → String
+  | .standalone => "standalone"
+  | .vacuity => "vacuity"
+  | .wholeStatement => "whole_statement"
+  | .derivedFromImplication => "derived_from_implication"
+
+instance : ToJson TruthSource := ⟨fun s => toJson s.toCode⟩
+
+/-- Layer 1 (Statement Truth): per-statement independent truth/refutation/vacuity preserved without overwriting. -/
+structure SideTruthInfo where
+  source      : Option TruthSource := none
+  certificate : Option KernelCert := none
+  vacuityCertificate : Option KernelCert := none
+  specialized : Bool := false
+  normalizationFallback : Bool := false
+  status      : SideTruthStatus
+  hasCert     : Bool := false
+  certKind    : Option String := none
+  certTheorem : Option String := none
+  tactic      : Option String := none
+  witness     : Option String := none
+  assignments : Array BindingAssignment := #[]
+  isVacuous   : Bool := false
+  deriving Repr, BEq, Inhabited
+
+instance : ToJson SideTruthInfo where
+  toJson s := Json.mkObj [
+    ("source", toJson s.source),
+    ("certificate", toJson s.certificate),
+    ("vacuity_certificate", toJson s.vacuityCertificate),
+    ("universe_specialized", toJson s.specialized),
+    ("normalization_fallback", toJson s.normalizationFallback),
+    ("status", toJson s.status),
+    ("has_cert", toJson s.hasCert),
+    ("cert_kind", toJson s.certKind),
+    ("cert_theorem", toJson s.certTheorem),
+    ("tactic", toJson s.tactic),
+    ("witness", toJson s.witness),
+    ("assignments", toJson s.assignments),
+    ("is_vacuous", toJson s.isVacuous)
+  ]
+
+/-- Layer 1 container pairing independent single-statement truth reports for S₁ (left) and S₂ (right). -/
+structure StatementTruthLayer where
+  left  : SideTruthInfo
+  right : SideTruthInfo
+  deriving Repr, BEq, Inhabited
+
+instance : ToJson StatementTruthLayer where
+  toJson l := Json.mkObj [
+    ("left", toJson l.left),
+    ("right", toJson l.right)
+  ]
+
+/--
+Layer 2 (Logical Relation): closed-proposition relation between S₁ and S₂, preserving directly proved
+implications and equivalences alongside single-side or dual-side falsification/vacuity.
+-/
+structure LogicalRelationLayer where
+  status                  : String
+  equivalenceTier         : Option String := none
+  advisoryWarning         : Option String := none
+  aImpliesB               : String := "UNPROVED"
+  bImpliesA               : String := "UNPROVED"
+  aImpliesBByTruth        : Bool := false
+  bImpliesAByTruth        : Bool := false
+  aImpliesBProvedDirectly : Bool := false
+  bImpliesAProvedDirectly : Bool := false
+  aImpliesBCert           : Option KernelCert := none
+  bImpliesACert           : Option KernelCert := none
+  equivProvedDirectly     : Bool := false
+  equivCertKind           : Option String := none
+  equivCert               : Option KernelCert := none
+  certificate             : Option KernelCert := none
+  deriving Repr, BEq, Inhabited
+
+instance : ToJson LogicalRelationLayer where
+  toJson l := Json.mkObj [
+    ("status", toJson l.status),
+    ("equivalence_tier", toJson l.equivalenceTier),
+    ("advisory_warning", toJson l.advisoryWarning),
+    ("a_implies_b", toJson l.aImpliesB),
+    ("b_implies_a", toJson l.bImpliesA),
+    ("a_implies_b_by_truth", toJson l.aImpliesBByTruth),
+    ("b_implies_a_by_truth", toJson l.bImpliesAByTruth),
+    ("a_implies_b_proved_directly", toJson l.aImpliesBProvedDirectly),
+    ("b_implies_a_proved_directly", toJson l.bImpliesAProvedDirectly),
+    ("has_a_implies_b_cert", toJson l.aImpliesBCert.isSome),
+    ("a_implies_b_cert", toJson l.aImpliesBCert),
+    ("has_b_implies_a_cert", toJson l.bImpliesACert.isSome),
+    ("b_implies_a_cert", toJson l.bImpliesACert),
+    ("equiv_proved_directly", toJson l.equivProvedDirectly),
+    ("equiv_cert_kind", toJson l.equivCertKind),
+    ("has_equiv_cert", toJson l.equivCert.isSome),
+    ("equiv_cert", toJson l.equivCert),
+    ("has_certificate", toJson l.certificate.isSome),
+    ("certificate", toJson l.certificate)
+  ]
+
+/-- Evidence is scoped to one binder correspondence, even when another
+correspondence or a whole-statement theorem determines the summary. -/
+structure AlignmentEvidence where
+  mapping : String
+  components : ComponentDiff
+  relation : ContractRelation
+  relationCert : Option KernelCert
+  refutation : Option KernelCert
+  deriving Repr, Inhabited
+
+instance : ToJson AlignmentEvidence where
+  toJson e := Json.mkObj [
+    ("mapping", toJson e.mapping), ("components", toJson e.components),
+    ("relation", toJson e.relation), ("relation_cert", toJson e.relationCert),
+    ("refutation_cert", toJson e.refutation)]
+
+/-- The telescope actually supplied to the alignment search. Names are rendered in the
+same local context as their types so references to premise proofs remain identifiable. -/
+structure ObservedBinder where
+  name : String
+  type : String
+  proofDependencies : Array String := #[]
+  deriving Repr, Inhabited
+
+instance : ToJson ObservedBinder where
+  toJson b := Json.mkObj [("name", toJson b.name), ("type", toJson b.type),
+    ("depends_on_premise_proofs", toJson b.proofDependencies)]
+
+structure ObservedStatement where
+  variables : Array ObservedBinder
+  instances : Array ObservedBinder
+  premises : Array ObservedBinder
+  conclusion : String
+  conclusionProofDependencies : Array String
+  deriving Repr, Inhabited
+
+instance : ToJson ObservedStatement where
+  toJson s := Json.mkObj [("variables", toJson s.variables), ("instances", toJson s.instances),
+    ("premises", toJson s.premises), ("conclusion", toJson s.conclusion),
+    ("conclusion_depends_on_premise_proofs", toJson s.conclusionProofDependencies)]
+
+inductive AlignmentObservationReason where
+  | objectCountMismatch | premiseProofDependency | noTypeCompatibleMapping
+  | searchBudgetExhausted | alignmentNotAttempted
+  deriving Repr, BEq, Inhabited
+
+def AlignmentObservationReason.toCode : AlignmentObservationReason → String
+  | .objectCountMismatch => "object_variable_count_mismatch"
+  | .premiseProofDependency => "premise_proof_dependency"
+  | .noTypeCompatibleMapping => "no_type_compatible_mapping"
+  | .searchBudgetExhausted => "search_budget_exhausted"
+  | .alignmentNotAttempted => "alignment_not_attempted"
+
+structure StructuralObservation where
+  left : ObservedStatement
+  right : ObservedStatement
+  reason : AlignmentObservationReason
+  enumerationExhausted : Option Bool
+  deriving Repr, Inhabited
+
+instance : ToJson StructuralObservation where
+  toJson o := Json.mkObj [("left", toJson o.left), ("right", toJson o.right),
+    ("reason", toJson o.reason.toCode), ("enumeration_exhausted", toJson o.enumerationExhausted)]
+
+private def ObservedStatement.columns (s : ObservedStatement) : Array (String × String) := Id.run do
+  let describe := fun (b : ObservedBinder) =>
+    let dep := if b.proofDependencies.isEmpty then "" else
+      " （引用前提证明 " ++ String.intercalate ", " b.proofDependencies.toList ++ "）"
+    s!"{b.name} : {b.type}{dep}"
+  let items := fun (xs : Array ObservedBinder) =>
+    if xs.isEmpty then "无" else String.intercalate ", " (xs.map describe).toList
+  let dep := if s.conclusionProofDependencies.isEmpty then "" else
+    " （引用前提证明 " ++ String.intercalate ", " s.conclusionProofDependencies.toList ++ "）"
+  return #[("变量", items s.variables), ("实例", items s.instances),
+    ("前提", items s.premises), ("结论", s.conclusion ++ dep)]
+
+def StructuralObservation.display (o : StructuralObservation) : Array String := Id.run do
+  let reason := match o.reason with
+    | .objectCountMismatch => s!"两侧对象变量个数不同（A 有 {o.left.variables.size} 个，B 有 {o.right.variables.size} 个）。"
+    | .premiseProofDependency => "变量类型或结论引用了前提的证明项。"
+    | .noTypeCompatibleMapping => "在引擎完整枚举的范围内，无类型相容的变量对应。"
+    | .searchBudgetExhausted => "当前预算内未找到对应，枚举已截断。"
+    | .alignmentNotAttempted => "整句分析已提前返回，未启动变量对应枚举。"
+  let mut lines := #["结构观察（对齐使用的命题）", "  " ++ reason]
+  for ((label, a), (_, b)) in o.left.columns.zip o.right.columns do
+    lines := lines.push s!"  {label}  A  {a}"
+    lines := lines.push s!"        B  {b}"
+  return lines
+
+/-- Layer 3 (Structural Diff): alignment, component relations, separation witnesses, and residual reduction. -/
+structure StructuralDiffLayer where
+  observation : Option StructuralObservation := none
+  leftDecompositionVerified : Bool := false
+  rightDecompositionVerified : Bool := false
+  correspondences       : Array AlignmentEvidence := #[]
+  aligned               : Bool := false
+  alignmentNote         : Option String := none
+  alignmentsChecked     : Nat := 0
+  allAlignmentsComplete : Bool := true
+  allAlignmentsRefuted  : Bool := false
+  contractRel           : ContractRelation := .none
+  hasContractCert       : Bool := false
+  contractCertKind      : Option String := none
+  componentDiff         : Option ComponentDiff := none
+  residual              : Option ResidualReduction := none
+  deriving Repr, Inhabited
+
+instance : ToJson StructuralDiffLayer where
+  toJson s := Json.mkObj [
+    ("observation", toJson s.observation),
+    ("left_decomposition_kernel_checked", toJson s.leftDecompositionVerified),
+    ("right_decomposition_kernel_checked", toJson s.rightDecompositionVerified),
+    ("correspondences", toJson s.correspondences),
+    ("aligned", toJson s.aligned),
+    ("alignment_note", toJson s.alignmentNote),
+    ("alignments_checked", toJson s.alignmentsChecked),
+    ("all_alignments_complete", toJson s.allAlignmentsComplete),
+    ("all_alignments_refuted", toJson s.allAlignmentsRefuted),
+    ("contract_rel", toJson s.contractRel),
+    ("has_contract_cert", toJson s.hasContractCert),
+    ("contract_cert_kind", toJson s.contractCertKind),
+    ("component_diff", toJson s.componentDiff),
+    ("residual", toJson s.residual)
+  ]
+
 /-- Full result of comparing two Lean statements. -/
 structure DiffResult where
+  pass2Diag : Option Pass2Diag := none
+  universeMismatchInferences : Nat := 0
   leftStmt : String
   rightStmt : String
   verdict : Verdict
@@ -532,6 +823,9 @@ structure DiffResult where
   allAlignmentsComplete : Bool := true
   residual : Option ResidualReduction := none
   overallRelationV1 : Option OverallRelationV1 := none
+  statementTruth : Option StatementTruthLayer := none
+  logicalRelation : Option LogicalRelationLayer := none
+  structuralDiff : Option StructuralDiffLayer := none
   s1Proved : Bool := false
   s2Proved : Bool := false
   anySideProved : Bool := false
@@ -543,6 +837,9 @@ structure DiffResult where
 
 instance : ToJson DiffResult where
   toJson r := Json.mkObj [
+    ("schema_version", toJson (2 : Nat)),
+    ("pass2_diag", toJson r.pass2Diag),
+    ("universe_mismatch_inferences", toJson r.universeMismatchInferences),
     ("leftStmt", toJson r.leftStmt),
     ("rightStmt", toJson r.rightStmt),
     ("verdict", toJson r.verdict),
@@ -563,6 +860,9 @@ instance : ToJson DiffResult where
     ("allAlignmentsComplete", toJson r.allAlignmentsComplete),
     ("residual", toJson r.residual),
     ("overallRelationV1", toJson r.overallRelationV1),
+    ("statementTruth", toJson r.statementTruth),
+    ("logicalRelation", toJson r.logicalRelation),
+    ("structuralDiff", toJson r.structuralDiff),
     ("s1Proved", toJson r.s1Proved),
     ("s2Proved", toJson r.s2Proved),
     ("anySideProved", toJson r.anySideProved),
@@ -580,8 +880,14 @@ def prettyPrint (r : DiffResult) : String := Id.run do
   lines := lines.push s!"Left  (S₁)  : {r.leftStmt}"
   lines := lines.push s!"Right (S₂)  : {r.rightStmt}"
   lines := lines.push s!"Explanation : {r.explanation}"
-  if let some al := r.alignment then
+  if let some o := r.structuralDiff.bind (·.observation) then
+    lines := lines ++ o.display
+  else if let some al := r.alignment then
     lines := lines.push s!"Alignment   : {al}"
+  if let some s := r.statementTruth then
+    for (name, side) in #[("A", s.left), ("B", s.right)] do
+      let provenance := (side.source.map (·.toCode)).getD "unknown"
+      lines := lines.push s!"Truth {name}     : {side.status} ({provenance})"
   lines := lines.push s!"Sanity S₁   : truth={r.leftSanity.truthStatus.toSummary}, vacuous={r.leftSanity.isVacuous}, redundantHyp={r.leftSanity.hasRedundantHyp}"
   lines := lines.push s!"Sanity S₂   : truth={r.rightSanity.truthStatus.toSummary}, vacuous={r.rightSanity.isVacuous}, redundantHyp={r.rightSanity.hasRedundantHyp}"
   if !r.leftSanity.junkHazards.isEmpty then

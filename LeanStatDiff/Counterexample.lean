@@ -12,21 +12,64 @@ structure SampleVal where
   deriving Inhabited
 
 structure WitnessCert where
-  label       : String
-  args        : Array Expr
-  instProp    : Expr
-  proofTerm   : Expr
-  assignments : Array BindingAssignment := #[]
+  label        : String
+  args         : Array Expr
+  instProp     : Expr
+  proofTerm    : Expr
+  assignments  : Array BindingAssignment := #[]
+  fromPass2    : Bool := false
+  pass2Sources : Array String := #[]
   deriving Inhabited
 
-/-- Safely parse and elaborate a sample expression against `expectedTy`. -/
-def tryElabSample (code : String) (expectedTy : Expr) : TermElabM (Option SampleVal) :=
+/-- Each comparison owns its diagnostics, including when it shares an imported environment. -/
+initialize pass2DiagExt : EnvExtension (Option (IO.Ref Pass2Diag)) ← registerEnvExtension (pure none)
+
+def withPass2Diagnostics (ref : IO.Ref Pass2Diag) (act : TermElabM α) : TermElabM α := do
+  let previous := pass2DiagExt.getState (← getEnv)
+  modifyEnv fun env => pass2DiagExt.setState env (some ref)
+  try act finally modifyEnv fun env => pass2DiagExt.setState env previous
+
+private def modifyPass2Diag (f : Pass2Diag → Pass2Diag) : CoreM Unit := do
+  if let some ref := pass2DiagExt.getState (← getEnv) then ref.modify f
+
+def recordPass2CertLiftFailure : CoreM Unit :=
+  modifyPass2Diag fun d => { d with certLiftFailed := d.certLiftFailed + 1 }
+
+def recordPass2CertVerified (sources : Array String) : CoreM Unit :=
+  modifyPass2Diag fun d => { d with certVerified := d.certVerified + 1, certVerifiedSources := d.certVerifiedSources ++ sources }
+
+/-- Check optional internal env-var override for isolated A-only / B-only measurement. -/
+def pass2EntryEnabled (envVar : String) (defaultEnabled : Bool) : IO Bool := do
+  match ← IO.getEnv envVar with
+  | some "0" | some "false" => return false
+  | some "1" | some "true"  => return true
+  | _ => return defaultEnabled
+
+/-- Extract Pass-2 candidate source tags from a formatted Pass-2 witness label (`"... [pass2: x=src, ...]"`). -/
+def extractPass2SourcesFromLabel (lbl : String) : Option (Array String) := do
+  let parts := lbl.splitOn " [pass2: "
+  if parts.length < 2 || !lbl.endsWith "]" then none
+  else
+    let tail := parts.getLast!
+    let inner := if tail.endsWith "]" then (tail.dropEnd 1).toString else tail
+    let mut srcs : Array String := #[]
+    for item in inner.splitOn ", " do
+      let kv := item.splitOn "="
+      if kv.length >= 2 then
+        let v := String.intercalate "=" kv.tail!
+        if !v.isEmpty then
+          srcs := srcs.push v
+    return srcs
+
+/-- Safely parse and elaborate a sample expression against `expectedTy` with configurable heartbeat cap. -/
+def tryElabSampleWithHeartbeats (code : String) (expectedTy : Expr) (hb : Nat := 40000 * 1000) :
+    TermElabM (Option SampleVal) :=
   withoutModifyingState do
     let initMsgs ← Core.getMessageLog
     Core.resetMessageLog
     let res ← tryCatchRuntimeEx
       (withCurrHeartbeats do
-        withTheReader Core.Context (fun ctx => { ctx with maxHeartbeats := 40000 * 1000 }) do
+        withTheReader Core.Context (fun ctx => { ctx with maxHeartbeats := hb }) do
           let env ← getEnv
           match Parser.runParserCategory env `term code with
           | .error _ => return none
@@ -41,6 +84,10 @@ def tryElabSample (code : String) (expectedTy : Expr) : TermElabM (Option Sample
       (fun _ => return none)
     Core.setMessageLog initMsgs
     return res
+
+/-- Safely parse and elaborate a sample expression against `expectedTy`. -/
+def tryElabSample (code : String) (expectedTy : Expr) : TermElabM (Option SampleVal) :=
+  tryElabSampleWithHeartbeats code expectedTy (40000 * 1000)
 
 /-- Collect bounded integer literals (`≤ 100000`) from an expression to seed AST-aware witness search. -/
 private partial def collectAstIntLiterals (e : Expr) (acc : Array Int) : Array Int :=
@@ -369,12 +416,13 @@ def mkNegUniversalProof (binders : Array Expr) (pre conc : Expr) (hasHyps : Bool
 
 mutual
 /-- Proof-producing ground evaluator with recursive `And`/`Or` splitting and generic `unfoldDefinition?` refutation. -/
-partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0) : TermElabM (Option Expr) := do
+partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
+    (disproved? : Option (IO.Ref Bool) := none) : TermElabM (Option Expr) := do
   if goalType.isAppOfArity ``And 2 then
     let g0 := goalType.getArg! 0
     let g1 := goalType.getArg! 1
-    let some p0 ← tryProveGroundExpr g0 depth | return none
-    let some p1 ← tryProveGroundExpr g1 depth | return none
+    let some p0 ← tryProveGroundExpr g0 depth disproved? | return none
+    let some p1 ← tryProveGroundExpr g1 depth disproved? | return none
     let prf ← mkAppM ``And.intro #[p0, p1]
     if ← verifySubgoalProof goalType prf then
       return some prf
@@ -383,19 +431,25 @@ partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0) : TermElabM 
   if goalType.isAppOfArity ``Or 2 then
     let g0 := goalType.getArg! 0
     let g1 := goalType.getArg! 1
-    if let some p0 ← tryProveGroundExpr g0 depth then
+    let leftRef ← disproved?.mapM fun _ => IO.mkRef false
+    let rightRef ← disproved?.mapM fun _ => IO.mkRef false
+    if let some p0 ← tryProveGroundExpr g0 depth leftRef then
       let prf ← mkAppOptM ``Or.inl #[some g0, some g1, some p0]
       if ← verifySubgoalProof goalType prf then
         return some prf
-    if let some p1 ← tryProveGroundExpr g1 depth then
+    if let some p1 ← tryProveGroundExpr g1 depth rightRef then
       let prf ← mkAppOptM ``Or.inr #[some g0, some g1, some p1]
       if ← verifySubgoalProof goalType prf then
         return some prf
+    if let (some flag, some l, some r) := (disproved?, leftRef, rightRef) then
+      if (← l.get) && (← r.get) then flag.set true
     return none
 
   match ← tryKernelDecideExpr goalType with
   | some (true, prf) => return some prf
-  | some (false, _) => return none
+  | some (false, _) =>
+    if let some flag := disproved? then flag.set true
+    return none
   | none => pure ()
 
   if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); norm_num; done)) (15000 * 1000) then
@@ -561,27 +615,454 @@ def findSatisfyingWitness (binders : Array Expr) (targetProp : Expr) :
     TermElabM (Option String) := do
   return (← findSatisfyingWitnessCert binders targetProp 0).map (·.label)
 
+/-- Pass-2 annotated sample value distinguishing frozen vs newly added candidates and their source. -/
+structure Pass2SampleVal where
+  val    : SampleVal
+  isNew  : Bool
+  source : String
+  deriving Inhabited
+
+/-- Ordered generic fallback spellings tried in Pass-2 only when frozen + container + constructor reflection yield nothing. -/
+private def genericFallbackCodes : Array (String × String) := #[
+  ("bottom", "⊥"), ("top", "⊤"), ("zero", "0"), ("one", "1"), ("empty", "∅"),
+  ("set_univ", "Set.univ"), ("default", "default"), ("identity", "id"),
+  ("const_zero", "fun _ => 0"), ("const_one", "fun _ => 1"), ("const_true", "fun _ => True"),
+  ("const_false", "fun _ => False"), ("const_default", "fun _ => default")
+]
+
+private def pass2FallbackHeartbeats : Nat := 8000 * 1000
+
+private def pushPass2Unique (acc : Array Pass2SampleVal) (sv : SampleVal) (isNew : Bool) (src : String) :
+    TermElabM (Array Pass2SampleVal) := do
+  for prev in acc do
+    if ← safeDefEq prev.val.expr sv.expr then
+      return acc
+  return acc.push { val := sv, isNew := isNew, source := src }
+
+private def mkCheckedContainerTerm (expectedTy : Expr) (label : String) (build : MetaM Expr) :
+    TermElabM (Option SampleVal) :=
+  withoutModifyingState do
+    let initMsgs ← Core.getMessageLog
+    Core.resetMessageLog
+    let res ← tryCatchRuntimeEx
+      (withCurrHeartbeats do
+        withTheReader Core.Context (fun ctx => { ctx with maxHeartbeats := pass2FallbackHeartbeats }) do
+          let term ← instantiateMVars (← build)
+          if term.hasExprMVar || term.hasSorry then
+            return none
+          let termTy ← instantiateMVars (← inferType term)
+          if !(← safeDefEq termTy expectedTy) then
+            return none
+          Meta.check term
+          return some { expr := term, label := label })
+      (fun _ => return none)
+    Core.setMessageLog initMsgs
+    return res
+
+/-- Types mentioned by the input, collected before exploring assignments. Only closed terms
+whose inferred type is a non-propositional sort can instantiate a type binder. -/
+private def collectTypeSeeds (e : Expr) (seeds : Array Expr) : MetaM (Array Expr) := do
+  let mut out := seeds
+  let mut todo := #[e]
+  let mut seen : Std.HashSet Expr := {}
+  while !todo.isEmpty && out.size < 4 do
+    let t := todo.back!
+    todo := todo.pop
+    if seen.contains t then continue
+    seen := seen.insert t
+    if (t.isConst || t.isApp) && !t.hasLooseBVars && !t.hasFVar && !t.hasMVar then
+      let isType ← tryCatchRuntimeEx (do
+        let sort ← inferType t
+        return sort.isSort && sort != mkSort .zero) (fun _ => pure false)
+      if isType && !out.contains t then out := out.push t
+    match t with
+    | .app f a => todo := (todo.push a).push f
+    | .lam _ dom body _ | .forallE _ dom body _ => todo := (todo.push body).push dom
+    | .letE _ ty val body _ => todo := ((todo.push body).push val).push ty
+    | .mdata _ body | .proj _ _ body => todo := todo.push body
+    | _ => pure ()
+  return out
+
+/-- Both sides of a required term equality can constrain a binder. Equalities buried under
+negation, disjunction, or a quantifier are never required by this rule. -/
+private def equalityHints (target : Expr) : Array (Expr × Expr) := Id.run do
+  let mut out := #[]
+  for e in flattenAnd target do
+    if e.isAppOfArity ``Eq 3 then
+      let lhs := e.getArg! 1
+      let rhs := e.getArg! 2
+      if lhs.isFVar && !(e.getArg! 0).isSort then out := out.push (lhs, rhs)
+      if rhs.isFVar && !(e.getArg! 0).isSort then out := out.push (rhs, lhs)
+  return out
+
+structure Pass2Query where
+  typeSeeds : Array Expr := #[]
+  equalities : Array (Expr × Expr) := #[]
+  astSeeds : Array Int := #[]
+  perVar : Nat
+  depth : Nat
+
+/-- Pre-existing candidates come from the same bounded pool as pass one. Additional type
+inhabitants are available only for type binders and are validated against their actual sort. -/
+partial def pass2SamplesForType (ty : Expr) (limit : Nat) (query : Pass2Query)
+    (depth : Nat := 0) : TermElabM (Array Pass2SampleVal) := do
+  let ty := (← instantiateMVars ty).consumeMData
+  let frozenBase ← samplesForType ty limit query.astSeeds depth
+  let mut out := frozenBase.map fun sv => { val := sv, isNew := false, source := "frozen" : Pass2SampleVal }
+  if ty.isSort && ty != mkSort .zero then
+    for (term, source) in #[(Lean.mkConst ``Unit, "type_unit"), (Lean.mkConst ``Empty, "type_empty")] do
+      if ← safeDefEq (← inferType term) ty then
+        out ← pushPass2Unique out ⟨term, toString (← ppExpr term)⟩ true source
+    for term in query.typeSeeds do
+      if ← safeDefEq (← inferType term) ty then
+        out ← pushPass2Unique out ⟨term, toString (← ppExpr term)⟩ true "ast_type"
+    return out
+
+  -- (2) Polymorphic container generalization (`Set`, `Finset`, `List`, `Option`)
+  let isSet := ty.isAppOf ``Set && ty.getAppNumArgs == 1
+  let isFinset := ty.isAppOf ``Finset && ty.getAppNumArgs == 1
+  let isList := ty.isAppOf ``List && ty.getAppNumArgs == 1
+  let isOption := ty.isAppOf ``Option && ty.getAppNumArgs == 1
+  if (isSet || isFinset || isList || isOption) && out.size < limit then
+    let elemTy := ty.getAppArgs[0]!
+    let elemFirst? : Option SampleVal ← do
+      if depth == 0 then
+        let elemCands ← pass2SamplesForType elemTy 1 query (depth + 1)
+        pure (elemCands[0]?.map (·.val))
+      else
+        pure none
+    if isSet then
+      if out.size < limit then
+        if let some sv ← tryElabSampleWithHeartbeats "∅" ty pass2FallbackHeartbeats then
+          out ← pushPass2Unique out sv true "container_set_empty"
+      if out.size < limit then
+        if let some sv ← tryElabSampleWithHeartbeats "Set.univ" ty pass2FallbackHeartbeats then
+          out ← pushPass2Unique out sv true "container_set_univ"
+      if out.size < limit then
+        if let some e0 := elemFirst? then
+          if let some sv ← mkCheckedContainerTerm ty s!"\{{e0.label}}"
+              (mkAppOptM ``Set.singleton #[some elemTy, some e0.expr]) then
+            out ← pushPass2Unique out sv true "container_set_singleton"
+    else if isFinset then
+      if out.size < limit then
+        if let some sv ← tryElabSampleWithHeartbeats "∅" ty pass2FallbackHeartbeats then
+          out ← pushPass2Unique out sv true "container_finset_empty"
+      if out.size < limit then
+        if let some sv ← tryElabSampleWithHeartbeats "Finset.univ" ty pass2FallbackHeartbeats then
+          out ← pushPass2Unique out sv true "container_finset_univ"
+      if out.size < limit then
+        if let some e0 := elemFirst? then
+          if let some sv ← mkCheckedContainerTerm ty s!"\{{e0.label}}"
+              (mkAppOptM ``Singleton.singleton #[some elemTy, some ty, none, some e0.expr]) then
+            out ← pushPass2Unique out sv true "container_finset_singleton"
+    else if isList then
+      if out.size < limit then
+        if let some sv ← tryElabSampleWithHeartbeats "[]" ty pass2FallbackHeartbeats then
+          out ← pushPass2Unique out sv true "container_list_empty"
+      if out.size < limit then
+        if let some e0 := elemFirst? then
+          if let some sv ← mkCheckedContainerTerm ty s!"[{e0.label}]" (do
+              let nilE ← mkAppOptM ``List.nil #[some elemTy]
+              mkAppOptM ``List.cons #[some elemTy, some e0.expr, some nilE]) then
+            out ← pushPass2Unique out sv true "container_list_singleton"
+    else if isOption then
+      if out.size < limit then
+        if let some sv ← tryElabSampleWithHeartbeats "none" ty pass2FallbackHeartbeats then
+          out ← pushPass2Unique out sv true "container_option_none"
+      if out.size < limit then
+        if let some e0 := elemFirst? then
+          if let some sv ← mkCheckedContainerTerm ty s!"some ({e0.label})"
+              (mkAppOptM ``Option.some #[some elemTy, some e0.expr]) then
+            out ← pushPass2Unique out sv true "container_option_some"
+
+  -- (1) Generic fallback: only when frozen + container + constructor reflection still yield nothing
+  if out.isEmpty then
+    for (name, code) in genericFallbackCodes do
+      if out.size >= limit then break
+      if let some sv ← tryElabSampleWithHeartbeats code ty pass2FallbackHeartbeats then
+        out ← pushPass2Unique out sv true s!"fallback_{name}"
+
+  return out
+
+private def getCachedPass2Samples
+    (cacheRef : IO.Ref (Std.HashMap Expr (Array Pass2SampleVal)))
+    (expectedTy : Expr) (query : Pass2Query) : TermElabM (Array Pass2SampleVal) := do
+  let ty := (← instantiateMVars expectedTy).consumeMData
+  let cache ← cacheRef.get
+  if let some hit := cache[ty]? then
+    return hit
+  let isTypeSort ← withoutModifyingState (isDefEq ty (mkSort .one))
+  let res ← pass2SamplesForType ty (if isTypeSort then 6 else query.perVar) query query.depth
+  cacheRef.modify (·.insert ty res)
+  return res
+
+/--
+Check whether any non-instance binder in `binders[startIdx .. binders.size - 1]` can still yield
+a Pass-2 new candidate under the current partial assignment `chosenExprs`.
+Dependent binders (whose types mention unassigned binders in `binders[startIdx..]`) are treated
+conservatively as potentially producing new candidates until those earlier binders are instantiated.
+-/
+private def suffixCanProduceNew
+    (binders : Array Expr) (chosenExprs : Array Expr) (startIdx : Nat)
+    (cacheRef : IO.Ref (Std.HashMap Expr (Array Pass2SampleVal)))
+    (query : Pass2Query) :
+    TermElabM Bool := do
+  let assigned := binders.extract 0 chosenExprs.size
+  let mut unassignedIds : Array FVarId := #[]
+  for k in [chosenExprs.size : binders.size] do
+    unassignedIds := unassignedIds.push binders[k]!.fvarId!
+  for j in [startIdx : binders.size] do
+    let fv := binders[j]!
+    let decl ← fv.fvarId!.getDecl
+    if decl.binderInfo != .instImplicit then
+      if query.equalities.any (fun (x, _) => x == fv) then return true
+      let substTy := decl.type.replaceFVars assigned chosenExprs
+      if substTy.hasAnyFVar (fun fid => unassignedIds.contains fid) then
+        return true
+      let cands ← getCachedPass2Samples cacheRef substTy query
+      if cands.any (·.isNew) then
+        return true
+  return false
+
+/--
+Pass-2 sequential dependent DFS:
+- Evaluates ONLY complete assignments containing at least one Pass-2 new candidate (`usedNew == true`).
+- Prunes branches early whenever `usedNew == false` and no remaining binder can produce a new value.
+- Caches type candidates per query; computes linear constraint solutions per branch (always marked frozen).
+- Keeps all nested searches inside `tryProveGroundExpr` strictly on the frozen path.
+-/
+private partial def searchWitnessPass2DFS
+    (binders : Array Expr)
+    (targetProp : Expr)
+    (query : Pass2Query)
+    (budgetRef : IO.Ref Nat)
+    (cacheRef : IO.Ref (Std.HashMap Expr (Array Pass2SampleVal)))
+    (idx : Nat)
+    (chosenExprs : Array Expr)
+    (chosenLabels : Array String)
+    (chosenAssigns : Array BindingAssignment)
+    (usedNew : Bool)
+    (chosenNewPairs : Array (String × String)) : TermElabM (Option WitnessCert) := do
+  if (← budgetRef.get) == 0 then
+    return none
+  if idx >= binders.size then
+    if !usedNew then
+      return none
+    let instProp := targetProp.replaceFVars binders chosenExprs
+    if !instProp.hasFVar then
+      budgetRef.modify (· - 1)
+      modifyPass2Diag fun d => { d with leafSent := d.leafSent + 1 }
+      let disproved ← IO.mkRef false
+      if let some prf ← tryProveGroundExpr instProp query.depth (some disproved) then
+        let newSources := chosenNewPairs.map (·.2)
+        modifyPass2Diag fun d => {
+          d with
+          leafProved := d.leafProved + 1
+          leafProvedSources := d.leafProvedSources ++ newSources
+        }
+        let baseLbl := if chosenLabels.isEmpty then "(closed proposition)" else String.intercalate ", " chosenLabels.toList
+        let newTag := String.intercalate ", " (chosenNewPairs.toList.map fun (v, s) => s!"{v}={s}")
+        let lbl := s!"{baseLbl} [pass2: {newTag}]"
+        return some {
+          label := lbl
+          args := chosenExprs
+          instProp := instProp
+          proofTerm := prf
+          assignments := chosenAssigns
+          fromPass2 := true
+          pass2Sources := newSources
+        }
+      else if ← disproved.get then
+        modifyPass2Diag fun d => { d with leafDisproved := d.leafDisproved + 1 }
+      else if let some ref := pass2DiagExt.getState (← getEnv) then
+        let d ← ref.get
+        let id := d.queriesStarted
+        let goals ← if d.unresolvedGoals.back?.any (fun entry => entry.1 == id) then pure d.unresolvedGoals
+          else pure (d.unresolvedGoals.push (id, toString (← ppExpr (← mkForallFVars binders targetProp))))
+        let leaf : UnresolvedAssignment := ⟨id, chosenAssigns, chosenNewPairs.map (·.2)⟩
+        ref.set { d with leafUnresolved := d.leafUnresolved + 1, unresolvedGoals := goals,
+                         unresolvedAssignments := d.unresolvedAssignments.push leaf }
+    return none
+
+  if !usedNew then
+    if !(← suffixCanProduceNew binders chosenExprs idx cacheRef query) then
+      return none
+
+  let fv := binders[idx]!
+  let decl ← fv.fvarId!.getDecl
+  let expectedTy := decl.type.replaceFVars (binders.extract 0 idx) chosenExprs
+
+  if decl.binderInfo == .instImplicit then
+    match ← withoutModifyingState (tryCatchRuntimeEx (trySynthInstance expectedTy) (fun _ => pure .none)) with
+    | .some instExpr =>
+      searchWitnessPass2DFS binders targetProp query
+        budgetRef cacheRef (idx + 1) (chosenExprs.push instExpr) chosenLabels chosenAssigns usedNew chosenNewPairs
+    | _ =>
+      return none
+  else
+    let expectedTyStr := toString (← ppExpr expectedTy)
+    let curTarget := targetProp.replaceFVars (binders.extract 0 idx) chosenExprs
+    let linSols := solveLinearConstraintsForVar fv curTarget
+    let mut linPool : Array SampleVal := #[]
+    for sol in linSols do
+      if expectedTy.isConstOf ``Nat then
+        if sol >= 0 then
+          if let some sv ← tryElabSample s!"{sol}" expectedTy then
+            linPool := linPool.push sv
+      else if expectedTy.isConstOf ``Int then
+        if let some sv ← tryElabSample s!"({sol} : ℤ)" expectedTy then
+          linPool := linPool.push sv
+      else if expectedTy.isConstOf ``Real then
+        if let some sv ← tryElabSample s!"({sol} : ℝ)" expectedTy then
+          linPool := linPool.push sv
+
+    let basePool ← getCachedPass2Samples cacheRef expectedTy query
+    let mut pool : Array Pass2SampleVal := #[]
+    for lsv in linPool do
+      pool := pool.push { val := lsv, isNew := false, source := "frozen" }
+    for psv in basePool do
+      let dupLabel := linPool.any (·.label == psv.val.label)
+      if !dupLabel then
+        let dupDefEq ← if psv.isNew && !linPool.isEmpty then
+          linPool.anyM (fun l => safeDefEq l.expr psv.val.expr)
+        else
+          pure false
+        if !dupDefEq then
+          pool := pool.push psv
+    if !expectedTy.isSort then
+      for (x, rhs) in query.equalities do
+        if x != fv then continue
+        let value := rhs.replaceFVars (binders.extract 0 idx) chosenExprs
+        if value.hasFVar || value.hasLooseBVars || value.hasMVar then continue
+        if !(← safeDefEq expectedTy (← inferType value)) then continue
+        let old ← pool.findM? (fun p => safeDefEq p.val.expr value)
+        let candidate := old.getD { val := ⟨value, toString (← ppExpr value)⟩,
+                                    isNew := true, source := "equality_premise" }
+        pool := #[candidate]
+        break
+    if pool.isEmpty then return none
+    pool := pool.filter (·.isNew) ++ pool.filter (!·.isNew)
+
+    let needNewHere ← do
+      if usedNew then pure false
+      else
+        -- If no strictly-later binder can produce a new candidate, this binder must pick a new one.
+        -- Keep `chosenExprs` at length `idx` so binders depending on `fv` (`binders[idx]`) stay treated as dependent.
+        let laterCan ← suffixCanProduceNew binders chosenExprs (idx + 1)
+          cacheRef query
+        pure (!laterCan)
+
+    for psv in pool do
+      if (← budgetRef.get) == 0 then
+        break
+      if needNewHere && !psv.isNew then
+        continue
+      let sv := psv.val
+      let lbl := s!"{decl.userName} := {sv.label}"
+      let assign : BindingAssignment := {
+        varName := decl.userName.toString
+        varType := expectedTyStr
+        value := sv.label
+      }
+      let nextUsedNew := usedNew || psv.isNew
+      let nextNewPairs :=
+        if psv.isNew then chosenNewPairs.push (decl.userName.toString, psv.source)
+        else chosenNewPairs
+      if let some hit ← searchWitnessPass2DFS binders targetProp query
+          budgetRef cacheRef (idx + 1) (chosenExprs.push sv.expr) (chosenLabels.push lbl) (chosenAssigns.push assign)
+          nextUsedNew nextNewPairs then
+        return some hit
+    return none
+
+/-- Pass-2 witness search with independent leaf budget equal to the corresponding frozen search. -/
+def findSatisfyingWitnessPass2Cert (binders : Array Expr) (targetProp : Expr) (depth : Nat := 0) :
+    TermElabM (Option WitnessCert) := do
+  if binders.isEmpty then
+    return none
+  let mut numObj := 0
+  for fv in binders do
+    let decl ← fv.fvarId!.getDecl
+    if decl.binderInfo != .instImplicit then
+      numObj := numObj + 1
+  if numObj == 0 then
+    return none
+  let frozenBasePerVar :=
+    if depth > 0 then 3
+    else if numObj <= 1 then 6
+    else if numObj == 2 then 5
+    else if numObj == 3 then 4
+    else 2
+  let mut typeSeeds := #[]
+  if ← binders.anyM (fun x => do
+       let ty := (← x.fvarId!.getDecl).type
+       return ty.isSort && ty != mkSort .zero) then
+    for x in binders do
+      typeSeeds ← collectTypeSeeds (← x.fvarId!.getDecl).type typeSeeds
+    typeSeeds ← collectTypeSeeds targetProp typeSeeds
+  let query : Pass2Query := {
+    perVar := frozenBasePerVar
+    depth, typeSeeds
+    equalities := equalityHints targetProp
+    astSeeds := extractAstIntSeeds targetProp }
+  let cacheRef : IO.Ref (Std.HashMap Expr (Array Pass2SampleVal)) ← IO.mkRef {}
+  modifyPass2Diag fun d => { d with queriesStarted := d.queriesStarted + 1 }
+  if !(← suffixCanProduceNew binders #[] 0 cacheRef query) then
+    modifyPass2Diag fun d => { d with queriesSkippedNoNew := d.queriesSkippedNoNew + 1 }
+    return none
+  let budgetRef ← IO.mkRef (if depth > 0 then 16 else if numObj == 3 then 48 else 36)
+  let hit? ← searchWitnessPass2DFS binders targetProp query
+    budgetRef cacheRef 0 #[] #[] #[] false #[]
+  if hit?.isSome then
+    modifyPass2Diag fun d => { d with queriesWitnessHit := d.queriesWitnessHit + 1 }
+  return hit?
+
 /--
 Unified concrete-level counterexample search: tries `findSatisfyingWitnessCert` directly on `(binders, targetProp)`
 first; if unresolved and universe parameters are present, specializes all universe parameters to `Level.zero`
 inside an isolated `forallBoundedTelescope` and searches at the concrete level.
+Only when `enablePass2 = true` and the entire frozen flow fails does it launch Pass-2 (original level, then `Level.zero`).
 -/
 def withConcreteWitnessSearch {α : Type} (binders : Array Expr) (targetProp : Expr) (depth : Nat := 0)
-    (onHit : Bool → Array Expr → Expr → WitnessCert → TermElabM (Option α)) : TermElabM (Option α) := do
+    (onHit : Bool → Array Expr → Expr → WitnessCert → TermElabM (Option α))
+    (enablePass2 : Bool := false) : TermElabM (Option α) := do
   if let some wc ← findSatisfyingWitnessCert binders targetProp depth then
     if let some res ← onHit false binders targetProp wc then
       return some res
   let closed ← mkForallFVars binders targetProp
-  if (collectLevelParams {} closed).params.isEmpty then
+  let hasLvlParams := !(collectLevelParams {} closed).params.isEmpty
+  let closed0 := if hasLvlParams then groundLevelParamsToZero closed else closed
+  let canSpec := hasLvlParams && closed0 != closed
+  if canSpec then
+    let frozenSpec? ← forallBoundedTelescope closed0 (some binders.size) fun binders0 body0 => do
+      if binders0.size != binders.size then
+        return none
+      let some wc0 ← findSatisfyingWitnessCert binders0 body0 depth | return none
+      onHit true binders0 body0 wc0
+    if frozenSpec?.isSome then
+      return frozenSpec?
+  if !enablePass2 then
     return none
-  let closed0 := groundLevelParamsToZero closed
-  if closed0 == closed then
-    return none
-  forallBoundedTelescope closed0 (some binders.size) fun binders0 body0 => do
-    if binders0.size != binders.size then
-      return none
-    let some wc0 ← findSatisfyingWitnessCert binders0 body0 depth | return none
-    onHit true binders0 body0 wc0
+  if let some wc ← findSatisfyingWitnessPass2Cert binders targetProp depth then
+    if let some res ← onHit false binders targetProp wc then
+      recordPass2CertVerified wc.pass2Sources
+      return some res
+    else
+      recordPass2CertLiftFailure
+  if canSpec then
+    let p2Spec? ← forallBoundedTelescope closed0 (some binders.size) fun binders0 body0 => do
+      if binders0.size != binders.size then
+        return none
+      let some wc0 ← findSatisfyingWitnessPass2Cert binders0 body0 depth | return none
+      match ← onHit true binders0 body0 wc0 with
+      | some res =>
+        recordPass2CertVerified wc0.pass2Sources
+        return some res
+      | none =>
+        recordPass2CertLiftFailure
+        return none
+    if p2Spec?.isSome then
+      return p2Spec?
+  return none
 
 /-- Binder metadata paired with concrete witness expression for domain verification. -/
 structure WitnessBinderVal where
@@ -589,6 +1070,36 @@ structure WitnessBinderVal where
   binderInfo : BinderInfo
   val        : Expr
   deriving Inhabited
+
+/-- Try to lift a `WitnessCert` on `(v.bindersInOrder, negAtX)` to a kernel-verified proof of `¬s`. -/
+private def liftWitnessToNegStmt (s : Expr) (v : DecomposedView) (w : WitnessCert) :
+    TermElabM (Option (String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
+  let wbVals : Array WitnessBinderVal ← (v.bindersInOrder.zip w.args).mapM fun (fv, argVal) => do
+    let decl ← fv.fvarId!.getDecl
+    pure { userName := decl.userName, binderInfo := decl.binderInfo, val := argVal }
+  let some (negGoal, prfNeg) ← mkNegUniversalProof v.bindersInOrder v.preExpr v.concExpr (!v.flatHyps.isEmpty) w.args w.proofTerm | return none
+  if (← safeDefEq negGoal (mkApp (mkConst ``Not) s)) && (← verifyInKernel (mkApp (mkConst ``Not) s) prfNeg) then
+    return some (w.label, w.assignments, wbVals, prfNeg)
+  -- General decomposition bridge when `s` has curried hypotheses, out-of-order binders, or `True → ...` padding
+  let liftedOpt ← tryCatchRuntimeEx
+    (do
+      let (_cForm, hDecomp) ← proveContractDecomp s
+      let prfNegS ← withLocalDeclD `_hS s fun hS => do
+        let hC ← mkAppM ``Iff.mp #[hDecomp, hS]
+        let hPreAtW ←
+          if v.flatHyps.isEmpty then pure (Lean.mkConst ``True.intro)
+          else mkAppM ``And.left #[w.proofTerm]
+        let hNotConcAtW ←
+          if v.flatHyps.isEmpty then pure w.proofTerm
+          else mkAppM ``And.right #[w.proofTerm]
+        let hConcAtW := mkApp (mkAppN hC w.args) hPreAtW
+        mkLambdaFVars #[hS] (mkApp hNotConcAtW hConcAtW)
+      let negS := mkApp (mkConst ``Not) s
+      if ← verifyInKernel negS prfNegS then
+        return some (w.label, w.assignments, wbVals, prfNegS)
+      return none)
+    (fun _ => pure none)
+  return liftedOpt
 
 /-- Try to refute closed universal statement `s` and return `(label, assignments, binderValues, proofTerm : ¬s)` verified in Lean's kernel. -/
 def tryRefuteStatementCertDetailed (s : Expr) :
@@ -603,38 +1114,46 @@ def tryRefuteStatementCertDetailed (s : Expr) :
       else
         mkApp2 (mkConst ``And) v.preExpr (mkApp (mkConst ``Not) v.concExpr)
     let some w ← findSatisfyingWitnessCert v.bindersInOrder negAtX 0 | return none
-    let wbVals : Array WitnessBinderVal ← (v.bindersInOrder.zip w.args).mapM fun (fv, argVal) => do
-      let decl ← fv.fvarId!.getDecl
-      pure { userName := decl.userName, binderInfo := decl.binderInfo, val := argVal }
-    let some (negGoal, prfNeg) ← mkNegUniversalProof v.bindersInOrder v.preExpr v.concExpr (!v.flatHyps.isEmpty) w.args w.proofTerm | return none
-    if (← safeDefEq negGoal (mkApp (mkConst ``Not) s)) && (← verifyInKernel (mkApp (mkConst ``Not) s) prfNeg) then
-      return some (w.label, w.assignments, wbVals, prfNeg)
-    -- General decomposition bridge when `s` has curried hypotheses, out-of-order binders, or `True → ...` padding
-    let liftedOpt ← tryCatchRuntimeEx
-      (do
-        let (_cForm, hDecomp) ← proveContractDecomp s
-        let prfNegS ← withLocalDeclD `_hS s fun hS => do
-          let hC ← mkAppM ``Iff.mp #[hDecomp, hS]
-          let hPreAtW ←
-            if v.flatHyps.isEmpty then pure (Lean.mkConst ``True.intro)
-            else mkAppM ``And.left #[w.proofTerm]
-          let hNotConcAtW ←
-            if v.flatHyps.isEmpty then pure w.proofTerm
-            else mkAppM ``And.right #[w.proofTerm]
-          let hConcAtW := mkApp (mkAppN hC w.args) hPreAtW
-          mkLambdaFVars #[hS] (mkApp hNotConcAtW hConcAtW)
-        let negS := mkApp (mkConst ``Not) s
-        if ← verifyInKernel negS prfNegS then
-          return some (w.label, w.assignments, wbVals, prfNegS)
-        return none)
-      (fun _ => pure none)
-    return liftedOpt
+    liftWitnessToNegStmt s v w
   if witnessOpt.isSome then
     return witnessOpt
   let negS := mkApp (mkConst ``Not) s
   if let some (prf, tac) ← tryProveGoalExpr negS .full then
     if ← verifyInKernel negS prf then
       return some (s!"refuted by {tac} (⊢ ¬S)", #[], #[], prf)
+  return none
+
+/-- Pass-2 witness-only closed statement refutation (invoked strictly after complete frozen refutation fails). -/
+def tryRefuteStatementPass2CertDetailed (s : Expr) :
+    TermElabM (Option (String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
+  forallTelescope s fun fvars body => do
+    let v ← buildDecomposedView fvars body
+    if v.hasDepProofFVar then
+      return none
+    let negAtX :=
+      if v.flatHyps.isEmpty then
+        mkApp (mkConst ``Not) v.concExpr
+      else
+        mkApp2 (mkConst ``And) v.preExpr (mkApp (mkConst ``Not) v.concExpr)
+    let some w ← findSatisfyingWitnessPass2Cert v.bindersInOrder negAtX 0 | return none
+    match ← liftWitnessToNegStmt s v w with
+    | some hit => return some hit
+    | none =>
+      recordPass2CertLiftFailure
+      return none
+
+/-- Pass-2 closed statement refutation with `Level.zero` specialization retry (invoked strictly after frozen flow fails). -/
+def tryRefuteStatementPass2WithSpecDetailed (s : Expr) :
+    TermElabM (Option (Expr × Bool × String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s then
+    return some (s, false, lbl, assigns, wbVals, prf)
+  if (collectLevelParams {} s).params.isEmpty then
+    return none
+  let s0 := groundLevelParamsToZero s
+  if s0 == s then
+    return none
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s0 then
+    return some (s0, true, lbl, assigns, wbVals, prf)
   return none
 
 /-- Try to refute closed universal statement `s` and return `(label, assignments, proofTerm : ¬s)` verified in Lean's kernel. -/
@@ -651,18 +1170,19 @@ Unified closed-statement refutation with concrete-level specialization fallback:
 attempts `tryRefuteStatementCertDetailed s` directly (`usedSpec = false`), and if unresolved on a
 universe-polymorphic `s`, specializes universe parameters via `groundLevelParamsToZero s` (`usedSpec = true`),
 returning `(sEff, usedSpec, label, assignments, binderValues, proofTerm : ¬sEff)`.
+Only when `enablePass2 = true` and the entire frozen flow fails does it launch Pass-2 (original level, then `Level.zero`).
 -/
-def tryRefuteStatementWithSpecDetailed (s : Expr) :
+def tryRefuteStatementWithSpecDetailed (s : Expr) (enablePass2 : Bool := false) :
     TermElabM (Option (Expr × Bool × String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
   if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s then
     return some (s, false, lbl, assigns, wbVals, prf)
-  if (collectLevelParams {} s).params.isEmpty then
+  let hasLvlParams := !(collectLevelParams {} s).params.isEmpty
+  let s0 := if hasLvlParams then groundLevelParamsToZero s else s
+  if hasLvlParams && s0 != s then
+    if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s0 then
+      return some (s0, true, lbl, assigns, wbVals, prf)
+  if !enablePass2 then
     return none
-  let s0 := groundLevelParamsToZero s
-  if s0 == s then
-    return none
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s0 then
-    return some (s0, true, lbl, assigns, wbVals, prf)
-  return none
+  tryRefuteStatementPass2WithSpecDetailed s
 
 end LeanStatDiff

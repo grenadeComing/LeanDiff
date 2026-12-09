@@ -164,12 +164,13 @@ Transforms `(e : Prop)` into `(eCanon, prfIff : e ↔ eCanon)` by direct CIC pro
 - Case D: `(h : IsDomain R)` ↔ `[h : IsDomain R]` (Prop-valued typeclass promotion)
 - Operator sugar `>`/`≥` ↔ `<`/`≤` and projection redexes (definitionally equal).
 -/
-partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) : MetaM (Expr × Expr) := do
+partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) (fallback : Option (IO.Ref Bool) := none) : MetaM (Expr × Expr) := do
   if fuel == 0 || !e.headBeta.isForall then
     let eNorm ← normalizeOpsAndProjs e
     if ← safeDefEq e eNorm then
       return (eNorm, mkApp (mkConst ``Iff.refl) e)
     else
+      if let some flag := fallback then flag.set true
       return (e, mkApp (mkConst ``Iff.refl) e)
   let e := e.headBeta
   let nm := e.bindingName!
@@ -184,7 +185,7 @@ partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) : MetaM (Expr × E
     let (canon, mpBody, mprBody) ← withLocalDeclD `x alpha fun x => do
       let px := (mkApp pred x).headBeta
       withLocalDeclD `hx px fun hx => do
-        let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) body
+        let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) body fallback
         let canon ← mkForallFVars #[x, hx] body'
         let mp ← withLocalDeclD `_hOrig e fun hOrig => do
           let exProof ← mkAppOptM ``Exists.intro #[some alpha, some pred, some x, some hx]
@@ -213,7 +214,7 @@ partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) : MetaM (Expr × E
       withLocalDeclD (nm.appendAfter "_prop") pa fun ha => do
         let mkTerm ← mkAppOptM ``Subtype.mk #[some alpha, some pred, some a, some ha]
         let instBody := body.instantiate1 mkTerm
-        let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) instBody
+        let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) instBody fallback
         let canon ← mkForallFVars #[a, ha] body'
         let mp ← withLocalDeclD `_hOrig e fun hOrig => do
           let hAp := mkApp hOrig mkTerm
@@ -242,7 +243,7 @@ partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) : MetaM (Expr × E
     let (canon, mp, mpr) ← withLocalDecl nm bi' p fun h => do
       let mkTerm ← mkAppOptM ``Fact.mk #[some p, some h]
       let instBody := body.instantiate1 mkTerm
-      let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) instBody
+      let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) instBody fallback
       let canon ← mkForallFVars #[h] body'
       let mp ← withLocalDeclD `_hOrig e fun hOrig => do
         let hAp := mkApp hOrig mkTerm
@@ -268,7 +269,7 @@ partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) : MetaM (Expr × E
     | _ => false
   let bi' := if bi != .instImplicit && domProp && domIsClass then BinderInfo.instImplicit else bi
   let (canon, mp, mpr) ← withLocalDecl nm bi' dom fun x => do
-    let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) (body.instantiate1 x)
+    let (body', hBodyIff) ← canonicalizeTelescopeCert (fuel - 1) (body.instantiate1 x) fallback
     let canon ← mkForallFVars #[x] body'
     let mp ← withLocalDeclD `_hOrig e fun hOrig => do
       let hAp := mkApp hOrig x
@@ -285,11 +286,12 @@ partial def canonicalizeTelescopeCert (fuel : Nat) (e : Expr) : MetaM (Expr × E
   return (canon, prf)
 
 /-- Run proof-producing CIC canonicalization, returning `(canonExpr, prfIff : e ↔ canonExpr)` verified in `Lean.addDecl`. -/
-def canonicalizeStmtWithProof (e : Expr) : MetaM (Expr × Expr) := do
+def canonicalizeStmtWithStatus (e : Expr) : MetaM (Expr × Expr × Bool) := do
   let g ← generalizeUniverseMVars e
+  let fallback ← IO.mkRef false
   let res? ← tryCatchRuntimeEx
     (do
-      let (c0, prf0) ← canonicalizeTelescopeCert 32 g
+      let (c0, prf0) ← canonicalizeTelescopeCert 32 g (some fallback)
       let c ← normalizeOpsAndProjs c0
       if !(← safeDefEq c0 c) then
         return none
@@ -299,10 +301,14 @@ def canonicalizeStmtWithProof (e : Expr) : MetaM (Expr × Expr) := do
       return none)
     (fun _ => return none)
   match res? with
-  | some pair => return pair
+  | some (c, p) => return (c, p, ← fallback.get)
   | none =>
     let reflPrf := mkApp (mkConst ``Iff.refl) g
-    return (g, reflPrf)
+    return (g, reflPrf, true)
+
+def canonicalizeStmtWithProof (e : Expr) : MetaM (Expr × Expr) := do
+  let (c, p, _) ← canonicalizeStmtWithStatus e
+  return (c, p)
 
 /-- Convenience wrapper returning only the canonicalized expression. -/
 def canonicalizeStmt (e : Expr) : MetaM Expr := do

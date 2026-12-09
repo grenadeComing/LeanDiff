@@ -132,6 +132,7 @@ def mkKernelCert (certKind : String) (goalProp prfExpr : Expr) : MetaM (Option K
       axioms := usedAxioms
       levelParams := lpNames
       theoremExpr := some prop
+      proofExpr := some (← instantiateMVars prfExpr)
     }
   else
     return none
@@ -494,6 +495,14 @@ def verifyVerdictCert (s1Raw s2Raw : Expr) (v : Verdict) (certKind : String)
       g.isAppOfArity ``And 2 &&
         isNegOf s1G (g.getArg! 0) &&
         isBijectiveLevelRenaming s2G (g.getArg! 1)
+    | .bothDirections =>
+      let direction (x y e : Expr) := match e with
+        | .forallE _ d b .default => !b.hasLooseBVars && isLevelSpecialization x d && isBijectiveLevelRenaming y b
+        | _ => false
+      g.isAppOfArity ``And 2 && direction s1G s2G (g.getArg! 0) && direction s2G s1G (g.getArg! 1)
+    | .bothTrue =>
+      g.isAppOfArity ``And 2 &&
+        isBijectiveLevelRenaming s1G (g.getArg! 0) && isBijectiveLevelRenaming s2G (g.getArg! 1)
     | .bothFalsified =>
       g.isAppOfArity ``And 2 &&
         isNegOf s1G (g.getArg! 0) &&

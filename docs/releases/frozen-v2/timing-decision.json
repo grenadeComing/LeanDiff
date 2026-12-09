@@ -1,0 +1,7 @@
+{
+  "commit": "861fdcf",
+  "decision": "accept_timing_overrun",
+  "limit_ratio": 1.2,
+  "retain_all_candidates": true,
+  "reason": "兜底写法是按结构给出的通用边界值。验证集上未命中不代表其他题目用不上，增加的耗时是为保留这种通用性付出的成本。"
+}

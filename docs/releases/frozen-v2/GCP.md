@@ -1,0 +1,168 @@
+# 在 GCP 从 frozen-v2 重跑 LeanDiff
+
+从公开 tag 编译同一份内核、Mathlib 和单测。先复现三个已验收的验证集，再生成全量结果。本文给出可执行命令；仓库中的论文主表仍有自己的 frozen-v1 版本标识。
+
+## 1. 准备 Linux VM 和锁定源码
+
+下例使用 Bash、Ubuntu 24.04 x86-64、与历史补充实验同系列的 CPU VM。示例选 200 GB 启动盘以容纳 Mathlib 缓存、构建和分片日志。已有 VM 可直接从安装依赖开始。建机和存储会产生费用，本文档不启动实例。[Compute Engine 建机参数](https://docs.cloud.google.com/sdk/gcloud/reference/compute/instances/create)
+
+```bash
+# 操作者终端，先按项目设置 PROJECT 和 ZONE。
+gcloud compute instances create leandiff-v2 --project="$PROJECT" --zone="$ZONE" \
+  --machine-type=c2d-highcpu-56 --boot-disk-size=200GB \
+  --image-project=ubuntu-os-cloud --image-family=ubuntu-2404-lts-amd64
+gcloud compute ssh leandiff-v2 --project="$PROJECT" --zone="$ZONE"
+```
+
+```bash
+# 以下在 VM 上运行
+set -euo pipefail
+sudo apt-get update
+sudo apt-get install -y build-essential ca-certificates curl git python3 zstd
+git clone --branch frozen-v2 --single-branch https://github.com/grenadeComing/LeanDiff.git
+cd LeanDiff
+git checkout --detach frozen-v2
+test "$(git rev-parse HEAD)" = "$(git rev-parse 'frozen-v2^{commit}')"
+export REPO="$PWD" REV="$(git rev-parse HEAD)"
+command -v elan >/dev/null || \
+  curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+export PATH="$HOME/.elan/bin:$PATH"
+elan toolchain install "$(cat lean-toolchain)"
+lake exe cache get
+lake build stat-diff stat-diff-test
+lake env .lake/build/bin/stat-diff-test    # 79 个 [PASS]，退出码为 0
+git diff --exit-code -- lake-manifest.json lean-toolchain lakefile.toml
+export BIN="$REPO/.lake/build/bin/stat-diff"
+export IN="$HOME/leandiff-inputs" OUT="$HOME/leandiff-runs/$REV"
+mkdir -p "$IN" "$OUT"
+{ git rev-parse HEAD; git rev-parse 'frozen-v2^{tree}'; lake env lean --version; \
+  python3 -V; uname -a; lscpu; free -h; sha256sum "$BIN" lake-manifest.json; } > "$OUT/environment.txt"
+```
+
+`lean-toolchain` 锁定 Lean v4.36.0，`lake-manifest.json` 锁定 Mathlib `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`。Linux 二进制保存它自己的哈希；跨平台复现检查使用逐题语义指纹。
+
+## 2. 准备输入并校验
+
+发布包提供 SHA-256 和验收指纹。实验输入由操作者从已有归档或对应上游取得。将下表文件按 `inputs.sha256` 中的相对路径放入 `$IN`。已有 GCS 输入包可用 `gcloud storage rsync --recursive "$INPUT_GCS_PREFIX" "$IN"` 拉取。[完整输入 SHA-256](inputs.sha256) · [Cloud Storage rsync](https://docs.cloud.google.com/sdk/gcloud/reference/storage/rsync)
+
+| 实验 | 输入与条数 | 实验归档中的来源 |
+|---|---|---|
+| 验收 A / B | `group_a_valid_false_unrefuted_40.jsonl` 40，`group_b_valid_exact_unrefuted_22.jsonl` 22 | `results/pass2_prototype/manifests/`，有 12 个相同 ID |
+| 验收回归 | `proofnetverif_valid_200_v2.jsonl` 200 | `data/` 固定清单 |
+| ProofNetVerif | `proofnetverif_valid_full.jsonl` 2300，`proofnetverif_test_full.jsonl` 1452 | `data/`，上游 PAug/ProofNetVerif；1276 是 v1 测试集成功加载对数 |
+| ProofNet-Verified | `task2_single_{orig,sharp}_367.jsonl`，`task3_pair_{orig,sharp}_vs_verified_367.jsonl`，每个 367 | `data/stage1/`，单句与成对输入形状不同 |
+| FormalRx simple-header | `frx_simple_1776.jsonl` 1776 | `data/formalrx/`，保留原始 header；5239 是较大的候选全集 |
+| SemantEq-Verif | `semanteq_verif_226.jsonl` 226 | 由上游 v1.4.2 重建，见下方命令 |
+| 单句消融和外部对照 | `sanity_unique_stmts.jsonl`、`atp_unique_stmts.jsonl` 各 4732 个唯一命题，`manifest_map.json` 映射回成对样本 | `results/postfreeze_supplement/inputs/` |
+| Beyond Compilation 审计 | `beyond/benchmark/benchmark.jsonl`、`beyond/translations/agent_outputs.jsonl` 各 227，另含 `known_issues.csv` 和 `release_manifest.json` | `grenadeComing/beyond-compilation-benchmark` 同名子路径，源提交 `12495cea1e327be776ea3c428eeb64dca50095ec` |
+
+```bash
+# 取得 SemantEq 的 226 对并验证上游未随库分发的 38 份候选。
+git clone --branch v1.4.2 --depth 1 https://github.com/hlxr89/SemantEq.git "$HOME/semanteq-v142"
+test "$(git -C "$HOME/semanteq-v142" rev-parse HEAD)" = 3194756489eb3fd9986dd51ec86620e54424a00b
+python3 "$HOME/semanteq-v142/test/semanteq_verif/fetch_second_formalizations.py"
+python3 scripts/frozen_v2/convert_semanteq_verif.py "$HOME/semanteq-v142/test/data/semanteq_verif.jsonl" "$IN/semanteq_verif_226.jsonl"
+```
+
+若只有 367 对原命题与修正版、以及 2300 条验证全集，下面从父清单按已冻结的 ID 顺序取原始行。三个派生文件已在发布准备时验证为逐字节相同。
+
+```bash
+python3 - <<'PYROWS'
+import hashlib, json, os
+from pathlib import Path
+root = Path(os.environ["IN"])
+spec = json.loads(Path("docs/releases/frozen-v2/regression.json").read_text())
+for group, parent in (("A", "task3_pair_orig_vs_verified_367.jsonl"),
+                      ("B", "task3_pair_orig_vs_verified_367.jsonl"),
+                      ("valid6", "proofnetverif_valid_full.jsonl")):
+    rows = {json.loads(line)["sample_id"]: line for line in (root/parent).read_bytes().splitlines(keepends=True)}
+    item = spec[group]
+    data = b"".join(rows[sid] for sid in item["rows"])
+    assert hashlib.sha256(data).hexdigest() == item["input_sha256"]
+    dest = root/item["input_file"]
+    if dest.exists():
+        assert dest.read_bytes() == data, dest
+    else:
+        dest.write_bytes(data)
+PYROWS
+```
+
+完成输入准备后，运行以下完整校验。
+
+```bash
+(cd "$IN" && sha256sum -c "$REPO/docs/releases/frozen-v2/inputs.sha256")
+```
+
+只进行验收时，可在 `$IN` 中执行 `grep -E '  (group_[ab]_valid_|proofnetverif_valid_200_v2)' "$REPO/docs/releases/frozen-v2/inputs.sha256" | sha256sum -c -`。完整校验会指出缺少的文件。上游 Parquet 的字段顺序、转换方式和换行都可能改变 JSONL 字节；应使用匹配摘要的归档或生成结果。
+
+## 3. 先核对 A、B 和 200 对的复现结果
+
+工作目录为 `$REPO`。所有配置使用完整 Mathlib，显式设置三个第二轮入口。验收关闭下游 prover。重复运行时给输出另起目录，便于比较同机相同负载的端到端时间。
+
+```bash
+export LEANDIFF_PASS2_SINGLE=1 LEANDIFF_PASS2_RESIDUAL=1 LEANDIFF_PASS2_COMPONENT=1
+run_pairs() {
+  local input="$1" label="$2" shards="$3" workers="$4"
+  shift 4
+  python3 scripts/frozen_v2/eval.py --bin "$BIN" --lake-dir "$REPO" --commit "$REV" \
+    --input "$IN/$input" --out "$OUT/$label.jsonl" --label "$label" \
+    --full-mathlib --shards "$shards" --workers "$workers" "$@"
+}
+A=group_a_valid_false_unrefuted_40.jsonl
+B=group_b_valid_exact_unrefuted_22.jsonl
+V=proofnetverif_valid_200_v2.jsonl
+LEANDIFF_PASS2_RESIDUAL=0 LEANDIFF_PASS2_COMPONENT=0 run_pairs "$A" A 6 6
+LEANDIFF_PASS2_SINGLE=0 LEANDIFF_PASS2_COMPONENT=0 run_pairs "$B" B 6 6
+run_pairs "$V" valid6 6 6
+run_pairs "$V" valid4 4 4
+python3 scripts/frozen_v2/check_regression.py A "$IN/$A" "$OUT/A.jsonl"
+python3 scripts/frozen_v2/check_regression.py B "$IN/$B" "$OUT/B.jsonl"
+python3 scripts/frozen_v2/check_regression.py valid6 "$IN/$V" "$OUT/valid6.jsonl"
+python3 scripts/frozen_v2/check_regression.py valid6 "$IN/$V" "$OUT/valid4.jsonl"
+```
+
+预期四次检查均为零差异。检查输入 SHA、唯一 ID、完整 ID 集，以及包含结论、证书、见证、结构观察、诊断和输入状态的逐行指纹。仅排除 `elapsed_ms` 和 `eval_commit`。各组 `*_meta.json` 另查行数和崩溃数（验收基线为 0）。保留 JSONL、分片日志和 meta 便于逐项定位差异。[提交 3 验收报告](commit3.md)
+
+## 4. 全量 LeanDiff 运行
+
+以下命令承接前节的环境和函数。两组成对 ProofNet-Verified 输入沿用 Task 3 的完整 Mathlib 配置。PNV test 的冻结全量运行使用 30 片、最多同时 6 个 worker，打开下游 prover。PNV 全验证的 6/6 是本说明指定的运行配置。各数据集依次运行，计时包含各进程预热。
+
+```bash
+run_pairs proofnetverif_valid_full.jsonl pnv_valid 6 6 --eval-downstream
+run_pairs proofnetverif_test_full.jsonl pnv_test 30 6 --eval-downstream
+for edition in orig sharp; do
+  run_pairs "task3_pair_${edition}_vs_verified_367.jsonl" "task3_$edition" 4 4
+  for k in 0 1 2 3; do
+    lake env lean --run scripts/frozen_v2/sanity.lean "$IN/task2_single_${edition}_367.jsonl" \
+      "$OUT/task2_${edition}_$k.jsonl" "$k" 4
+  done
+done
+python3 scripts/frozen_v2/watchdog.py pairs --repo "$REPO" --input "$IN/frx_simple_1776.jsonl" \
+  --out "$OUT/formalrx.jsonl" --shards 24 --timeout 2100
+python3 scripts/frozen_v2/watchdog.py pairs --repo "$REPO" --input "$IN/semanteq_verif_226.jsonl" \
+  --out "$OUT/semanteq_verif.jsonl" --shards 16 --timeout 2100
+python3 scripts/frozen_v2/watchdog.py sanity --repo "$REPO" --input "$IN/sanity_unique_stmts.jsonl" \
+  --out "$OUT/sanity_unique.jsonl" --shards 18 --timeout 120
+```
+
+两个 watchdog 成对任务均启用 `--full-mathlib --eval-downstream`。2100 秒为进程中连续两条结果之间的无进展上限，进程启动后首条多给 90 秒；单句消融使用 120 秒，首条多给 60 秒。超时和意外退出单独计数。保留分片文件、错误记录、硬件信息、输入及结果 SHA。Task 2 和 4732 条单句消融都使用 v2 单句入口，读同一个 formal_stmt 字段，保留声明原有的宇宙参数。比较历史 Task 2 数字时，须注明旧入口将宇宙参数特化为零。统计按 sample_id 和 manifest_map 回填。v1 的 loadable 和多工具交集是历史分母；v2 结果应分别报告总数、输入状态、共同加载分母和超时数。
+
+工具自带的合成与 Mathlib 基准也可从同一二进制调用：
+
+```bash
+for suite in bench mathlib-bench mathlib-cluster audit-public; do
+  lake env "$BIN" "$suite" --json > "$OUT/$suite.json"
+done
+```
+
+**Beyond Compilation。** 已锁定的 227 行 benchmark 是自然语言题目和来源，agent_outputs 是译文及其检查记录。按 `id` 与来源材料和人工审计关联。要运行成对比较，还需确定独立的 Lean 参考陈述、共享 header、候选配置及配对清单。现有冻结材料没有该清单的 SHA。形成后先归档 `sample_id/problem_id/header/ref_stmt/pred_stmt` 及清单摘要，再用 `run_pairs` 运行。报告需区分人工审计与内核比较的分母。
+
+**外部基线与八模型评审。** BEq+、SemantEq-Eval、atp-checkers 有各自版本、预算和输入。单句外部对照在其 Lean v4.30.0-rc2 环境使用 `atp_unique_stmts.jsonl`、每句 60 秒。历史 BEq+/SemantEq-Eval 使用其 v4.30 配置。先生成 v2 工具结果，再按 ID 为 PNV 与 SemantEq-Verif 生成评审输入。发布时评审脚本对单向标签与 BOTH_TRUE 的适配仍在待办。适配、锁定模型 ID、提示词字节、采样参数和轮次后再发起模型调用；仅完全相同的请求可复用旧响应。应将 v2 评审和时间分开记账。[待办](../../TODO.md)
+
+## 5. 保存运行记录
+
+```bash
+(cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+```
+
+随结果保存 GCP 机器型号、磁盘与内存、Lean 版本、tag 所指的公开提交、Linux 二进制 SHA、入口开关、耗时、挂起或超时样本 ID。本文的全量命令供操作者执行；v2 发布验收仅使用三组指定验证输入。

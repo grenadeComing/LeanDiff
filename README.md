@@ -2,7 +2,7 @@
 
 [![Lean](https://img.shields.io/badge/Lean-v4.36.0-blue.svg)](https://github.com/leanprover/lean4)
 [![Mathlib](https://img.shields.io/badge/Mathlib-v4.36.0-blue.svg)](https://github.com/leanprover-community/mathlib4)
-[![Release](https://img.shields.io/badge/release-frozen--v1-green.svg)](https://github.com/grenadeComing/LeanDiff/releases/tag/frozen-v1)
+[![Release](https://img.shields.io/badge/release-frozen--v2-green.svg)](https://github.com/grenadeComing/LeanDiff/tree/frozen-v2)
 [![License](https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg)](LICENSE)
 
 **LeanDiff** (`lean-stat-diff`) is a **purely symbolic, deterministic, zero-LLM** failure and differential analyzer for Lean 4 / Mathlib (`v4.36.0`).
@@ -10,6 +10,10 @@
 Given any two Lean 4 statements `S₁` and `S₂` in a shared import context, existing symbolic equivalence checkers ask only `"are they equivalent?"` and abstain or return a bare one-way arrow when equivalence search fails. **LeanDiff** goes further to answer **`"where do they differ?"`**—unifying higher-order single-statement counterexample and vacuity search with pairwise binder alignment, bidirectional entailment, component-contract comparison, and simplified residual extraction (`R`). Every emitted verdict, witness, vacuity theorem, component relation, and residual refutation is compiled into a closed, `sorry`-free theorem and checked synchronously by Lean 4's C++ kernel (`Environment.addDeclCore` with `Elab.async = false`) under `{propext, Classical.choice, Quot.sound}`.
 
 ---
+
+## Frozen v2
+
+The v2 release adds evidence-based verdicts, second-pass counterexamples and side-by-side observations for unaligned statements. Its acceptance suite covers 40 single-statement cases, 22 residual cases and 200 validation pairs. The full benchmark tables below report frozen-v1. [Acceptance reports](docs/releases/frozen-v2/README.md) · [GCP reproduction guide](docs/releases/frozen-v2/GCP.md) · [Output field migration](docs/releases/frozen-v2/fields.md)
 
 ## Why LeanDiff?
 
@@ -118,12 +122,13 @@ Install [`elan`](https://github.com/leanprover/elan) (`lean-toolchain` selects `
 ```bash
 git clone https://github.com/grenadeComing/LeanDiff.git
 cd LeanDiff
+git checkout --detach frozen-v2
 
 # Fetch precompiled Mathlib v4.36.0 oleans
 lake exe cache get
 lake build stat-diff stat-diff-test
 
-# Run the 51-test synchronous-kernel regression suite and interactive Lean examples
+# Run the 79-check regression suite and interactive Lean examples
 lake test
 lake env lean Examples.lean
 ```
@@ -147,8 +152,8 @@ lake env python3 scripts/run_eval_supervised.py \
 ### 2. Docker (Self-Contained Environment)
 
 ```bash
-docker build -t lean-stat-diff:frozen-v1 .
-docker run --rm lean-stat-diff:frozen-v1 compare \
+docker build -t lean-stat-diff:frozen-v2 .
+docker run --rm lean-stat-diff:frozen-v2 compare \
   "∀ (n : ℕ), n < n + 1" \
   "∀ (n : ℕ), n < n"
 ```
@@ -311,7 +316,7 @@ All bundled synthetic examples in [`examples/demo.jsonl`](examples/demo.jsonl) a
 
 ---
 
-## Known Limitations
+## Known Limitations of the frozen-v1 Experiments
 
 1. **Truth collapse & dual-false masking:** `strict` mode filters whole-statement truth collapses (`any_side_proved = true`), but cannot prevent classical *sub-goal* collapses inside biconditionals (9 observed on FormalRx, 6 flagged by Layer 2 `LEFT_BROADER_DOMAIN` via cross-layer arbitration) and does not filter *dual-false* pairs where `EQUIVALENT` returns before `BOTH_FALSIFIED` with `any_side_proved = false` (5 pairs observed across PNV `test` and FormalRx).
 2. **About half of pairs remain `UNKNOWN` at Layer 1:** Primarily due to incompatible binder signatures (e.g., 459/787 `Unknown` pairs on PNV `test`) or implication search hitting the tail up to the 35-min runaway watchdog on FormalRx.

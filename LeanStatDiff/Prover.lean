@@ -15,6 +15,9 @@ inductive ProveProfile where
 
 initialize librarySearchWarmedRef : IO.Ref Bool ← IO.mkRef false
 
+/-- Fixed heartbeat budget for gated `exact?` library search, applied uniformly after one-time DiscrTree warmup. -/
+def exactSearchFixedHeartbeats : Nat := 12000 * 1000
+
 private partial def inlineNewConsts (initEnv curEnv : Environment)
     (cache : IO.Ref (Std.HashMap Name Expr)) (depth : Nat) (e : Expr) : MetaM Expr := do
   if depth == 0 then return e
@@ -292,6 +295,25 @@ private def shouldRunExactSearch (goalType : Expr) : MetaM Bool :=
       return false
     return true
 
+/-- One-time warmup of Mathlib's `exact?` DiscrTree cache so row 0 of any shard never pays cold-index build inside its fixed budget. -/
+def warmupExactSearch : TermElabM Unit := do
+  if ← librarySearchWarmedRef.get then
+    return ()
+  let warmed ← withoutModifyingState do
+    tryCatchRuntimeEx
+      (do
+        let goal ← withLocalDeclD `_n (mkConst ``Nat) fun n => do
+          let lhs ← mkAppM ``HAdd.hAdd #[mkNatLit 0, n]
+          let eq ← mkEq lhs n
+          mkForallFVars #[n] eq
+        let result ← tryProveWithActionExpr goal (do
+            evalTactic (← `(tactic| intro _n))
+            evalTactic (← `(tactic| exact?)))
+          (100000 * 1000)
+        pure result.isSome)
+      (fun _ => pure false)
+  if warmed then librarySearchWarmedRef.set true
+
 /--
 Pure, zero-hardcoding proof-producing solver cascade.
 - Tier 0: `decide` (computable closed props), `rfl`, `infer_instance`, `tauto`
@@ -389,14 +411,12 @@ def tryProveGoalExpr (goalType : Expr) (profile : ProveProfile := .full) :
 
   -- Tier 2 (gated): `DiscrTree` library search (`exact?`), skipping False/And/Not goals
   if ← shouldRunExactSearch goalType then
-    let warmed ← librarySearchWarmedRef.get
-    let budget := if warmed then 12000 * 1000 else 35000 * 1000
+    warmupExactSearch
     let prfOpt ← tryProveWithActionExpr goalType (do
         evalTactic (← `(tactic| repeat intro))
         destructLogicalHypsMeta
         evalTactic (← `(tactic| exact?)))
-      budget
-    librarySearchWarmedRef.set true
+      exactSearchFixedHeartbeats
     if let some prf := prfOpt then
       return some (prf, "env_exact_search")
 

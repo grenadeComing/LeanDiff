@@ -770,9 +770,9 @@ private partial def assemblePrunedOr (items : Array ExactBranchData) (allSurvivo
     return (mkOrExpr head.rawBranch origTail, mkOrExpr head.rBranch simTail, total)
 
 /-- Try symmetric refutation of `EXACT` `rExpr` (`⊢ ¬R`) and certify `⊢ ¬Target` via `exactPrf : R ↔ Target`. -/
-private def certifyExactRefutation (rExpr targetExpr exactPrf : Expr) :
+private def certifyExactRefutation (rExpr targetExpr exactPrf : Expr) (enablePass2 : Bool := false) :
     TermElabM (Bool × Option String × Array BindingAssignment × Array WitnessBinderVal × Option KernelCert) := do
-  let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegR) ← tryRefuteStatementWithSpecDetailed rExpr
+  let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegR) ← tryRefuteStatementWithSpecDetailed rExpr (enablePass2 := enablePass2)
     | return (false, none, #[], #[], none)
   let targetEff := if usedSpec then groundLevelParamsToZero targetExpr else targetExpr
   let exactPrfEff := if usedSpec then groundLevelParamsToZero exactPrf else exactPrf
@@ -783,8 +783,14 @@ private def certifyExactRefutation (rExpr targetExpr exactPrf : Expr) :
       mkLambdaFVars #[hT] (mkApp prfNegR hR)
     mkKernelCert "residual_refuted_exact_target" negTargetGoal negTargetPrf
   match refCert? with
-  | some rc => return (true, some wLbl, wAssigns, wbVals, some rc)
-  | none    => return (false, none, #[], #[], none)
+  | some rc =>
+    if let some srcs := extractPass2SourcesFromLabel wLbl then
+      recordPass2CertVerified srcs
+    return (true, some wLbl, wAssigns, wbVals, some rc)
+  | none =>
+    if (extractPass2SourcesFromLabel wLbl).isSome then
+      recordPass2CertLiftFailure
+    return (false, none, #[], #[], none)
 
 /-- Check whether a certified refutation of a `Target_con` residual counts as in-domain (premise refutations exempt). -/
 private def isContractRefutationInDomain (cleanDatas : Array ExactBranchData) (wbVals : Array WitnessBinderVal) :
@@ -856,7 +862,8 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
     let hT ← mkAppM ``Iff.mp #[exactPrf, hR]
     mkLambdaFVars #[hR] (mkApp targetToRaw hT)
   let some suffCert ← mkKernelCert suffCertKind suffGoal suffPrf | return none
-  let (hasExactRef, refWit?, refAssigns, wbVals, exactRefCert?) ← certifyExactRefutation rExpr targetExpr exactPrf
+  let enablePass2Res ← pass2EntryEnabled "LEANDIFF_PASS2_RESIDUAL" true
+  let (hasExactRef, refWit?, refAssigns, wbVals, exactRefCert?) ← certifyExactRefutation rExpr targetExpr exactPrf enablePass2Res
   let (isRefuted, refStatus?) ←
     if hasExactRef && exactRefCert?.isSome then
       if targetKind == .contract then
@@ -1857,6 +1864,7 @@ Returns `(tacticName, proofTerm)` ONLY when `verifyInKernel goalType proofTerm` 
 partial def runDownstreamBaselineProver (goalType : Expr) (depth : Nat := 0) :
     TermElabM (Option (String × Expr)) :=
   safeTry do
+    warmupExactSearch
     let attempts : Array (String × TacticM Unit × Nat) ← pure #[
       ("intros; rfl", evalTactic (← `(tactic| intros; rfl)), 8000 * 1000),
       ("intros; tauto", evalTactic (← `(tactic| intros; tauto)), 10000 * 1000),
@@ -1868,7 +1876,7 @@ partial def runDownstreamBaselineProver (goalType : Expr) (depth : Nat := 0) :
       ("intros; simp_all", evalTactic (← `(tactic| intros; simp_all)), 15000 * 1000),
       ("intros; aesop", evalTactic (← `(tactic| intros; aesop)), 15000 * 1000),
       ("constructor <;> auto", evalTactic (← `(tactic| intros; constructor <;> (intro h; first | exact h | exact h.symm | tauto | safe_omega | ring | linarith | simp_all | aesop))), 15000 * 1000),
-      ("exact?", do evalTactic (← `(tactic| repeat intro)); destructLogicalHypsMeta; evalTactic (← `(tactic| exact?)), 12000 * 1000)
+      ("exact?", do evalTactic (← `(tactic| repeat intro)); destructLogicalHypsMeta; evalTactic (← `(tactic| exact?)), exactSearchFixedHeartbeats)
     ]
     for (label, act, hb) in attempts do
       if let some prf ← tryProveWithActionExpr goalType act hb then

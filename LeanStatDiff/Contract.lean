@@ -39,7 +39,21 @@ structure CandidateOutcome where
   levelSpecializedEquiv      : Bool := false
   levelSpecializedEquivGoal? : Option Expr := none
   levelSpecializedEquivPrf?  : Option Expr := none
+  leftRefutation?            : Option (Expr × Expr) := none
+  rightRefutation?           : Option (Expr × Expr) := none
+  directImp12?               : Option (Expr × Expr) := none
+  directImp21?               : Option (Expr × Expr) := none
   deriving Inhabited
+
+/-- Canonical hyphenated method name so falsification/divergence outcomes never leak underscore certKinds or subsumption labels. -/
+private def canonicalOutcomeMethod (v : Verdict) (fallback : String) : String :=
+  match v with
+  | .leftFalsified      => "left-falsified"
+  | .rightFalsified     => "right-falsified"
+  | .bothFalsified      => "both-refuted"
+  | .leftTrueRightFalse => "truth-divergence"
+  | .rightTrueLeftFalse => "truth-divergence"
+  | _                   => fallback
 
 /-- Result of comparing two predicates `P(vars)` and `Q(vars)` with actual proof/witness artifacts. -/
 structure PredDiff where
@@ -143,22 +157,25 @@ Refute universal implication `∀ vars, lhs → rhs` via the unified concrete-le
 -/
 private def refuteUniversalOneImpWithSpec (vars : Array Expr) (lhs rhs : Expr) :
     TermElabM (Option (String × Array BindingAssignment × Expr × Expr)) := do
+  let enableP2 ← pass2EntryEnabled "LEANDIFF_PASS2_COMPONENT" true
   let witTarget := mkApp2 (mkConst ``And) lhs (mkApp (mkConst ``Not) rhs)
-  withConcreteWitnessSearch vars witTarget 0 fun _ varsEff witEff wc => do
+  withConcreteWitnessSearch vars witTarget 0 (fun _ varsEff witEff wc => do
     if !witEff.isAppOfArity ``And 2 || !(witEff.getArg! 1).isAppOfArity ``Not 1 then
       return none
     let lhsEff := witEff.getArg! 0
     let rhsEff := (witEff.getArg! 1).getArg! 0
     let some (g, p) ← mkNegUniversalProof varsEff lhsEff rhsEff true wc.args wc.proofTerm | return none
-    return some (wc.label, wc.assignments, g, p)
+    if wc.fromPass2 && !(← verifyInKernel g p) then return none
+    return some (wc.label, wc.assignments, g, p)) (enablePass2 := enableP2)
 
 /--
 Refute universal guarded implication `∀ vars, ctx → lhs → rhs` via the unified concrete-level witness search.
 -/
 private def refuteUniversalPreTwoImpWithSpec (vars : Array Expr) (ctx lhs rhs : Expr) :
     TermElabM (Option (String × Array BindingAssignment × Expr × Expr)) := do
+  let enableP2 ← pass2EntryEnabled "LEANDIFF_PASS2_COMPONENT" true
   let witTarget := mkApp2 (mkConst ``And) (mkApp2 (mkConst ``And) ctx lhs) (mkApp (mkConst ``Not) rhs)
-  withConcreteWitnessSearch vars witTarget 0 fun _ varsEff witEff wc => do
+  withConcreteWitnessSearch vars witTarget 0 (fun _ varsEff witEff wc => do
     if !witEff.isAppOfArity ``And 2 || !(witEff.getArg! 0).isAppOfArity ``And 2 ||
        !(witEff.getArg! 1).isAppOfArity ``Not 1 then
       return none
@@ -166,7 +183,8 @@ private def refuteUniversalPreTwoImpWithSpec (vars : Array Expr) (ctx lhs rhs : 
     let lhsEff := (witEff.getArg! 0).getArg! 1
     let rhsEff := (witEff.getArg! 1).getArg! 0
     let some (g, p) ← mkNegPreTwoImpProof varsEff ctxEff lhsEff rhsEff wc.args wc.proofTerm | return none
-    return some (wc.label, wc.assignments, g, p)
+    if wc.fromPass2 && !(← verifyInKernel g p) then return none
+    return some (wc.label, wc.assignments, g, p)) (enablePass2 := enableP2)
 
 structure SubjectAbstractionHit where
   rel            : ContractRelation
@@ -645,7 +663,8 @@ private def findAxisARefuteCert? (vars : Array Expr) (cand : AlignedCandidate) :
         return some rc
   return none
 
-private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCandidate)
+private def evaluateAlignedContractCore (negatives : IO.Ref (Option (Expr × Expr) × Option (Expr × Expr)))
+    (s1Orig s2Orig : Expr) (cand : AlignedCandidate)
     (san1 san2 : SanityWithCert)
     (closedImpCache? : Option (IO.Ref (Option (Option (Expr × Expr × String)) × Option (Option (Expr × Expr × String)))) := none)
     (needRefute : Bool := true) (fastOnly : Bool := false) :
@@ -767,7 +786,7 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
               else findAxisARefuteCert? vars cand
             return {
               verdict := v
-              method := if v == .impliesLeftOnly then "typeclass-implication" else ck
+              method := canonicalOutcomeMethod v (if v == .impliesLeftOnly then "typeclass-implication" else ck)
               explanation :=
                 if tcContractRel == .leftBroaderDomain then
                   s!"S₁ → S₂ certified, with full-assumption witness separating narrow typeclass context."
@@ -782,12 +801,13 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
               contractRel := tcContractRel
               contractCert? := tcContractCert?
               refuteCert? := refCert?
+              directImp12? := some (impGoal, impPrf)
             }
     let refCertFail? ← if needRefute then findAxisARefuteCert? vars cand else pure none
     let (vFail, ckFail, vgFail?, vpFail?) ← resolveLayer1Verdict s1Orig s2Orig san1 san2 none none
     return {
       verdict := vFail
-      method := if vFail == .unknown then "unresolved-typeclass" else ckFail
+      method := canonicalOutcomeMethod vFail (if vFail == .unknown then "unresolved-typeclass" else ckFail)
       explanation :=
         if vFail == .unknown then "Typeclass hierarchy differs, and neither closed implication nor falsification was certified."
         else "Statement truth/refutation certified directly despite typeclass mismatch."
@@ -895,7 +915,7 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
               else findAxisARefuteCert? vars cand
             return {
               verdict := v
-              method := if v == .impliesRightOnly then "typeclass-implication" else ck
+              method := canonicalOutcomeMethod v (if v == .impliesRightOnly then "typeclass-implication" else ck)
               explanation :=
                 if tcContractRel == .rightBroaderDomain then
                   s!"S₂ → S₁ certified, with full-assumption witness separating narrow typeclass context."
@@ -910,12 +930,13 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
               contractRel := tcContractRel
               contractCert? := tcContractCert?
               refuteCert? := refCert?
+              directImp21? := some (impGoal, impPrf)
             }
     let refCertFail? ← if needRefute then findAxisARefuteCert? vars cand else pure none
     let (vFail, ckFail, vgFail?, vpFail?) ← resolveLayer1Verdict s1Orig s2Orig san1 san2 none none
     return {
       verdict := vFail
-      method := if vFail == .unknown then "unresolved-typeclass" else ckFail
+      method := canonicalOutcomeMethod vFail (if vFail == .unknown then "unresolved-typeclass" else ckFail)
       explanation :=
         if vFail == .unknown then "Typeclass hierarchy differs, and neither closed implication nor falsification was certified."
         else "Statement truth/refutation certified directly despite typeclass mismatch."
@@ -1062,6 +1083,7 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
       liftSharedNegToStmt s1Orig h1 cand np21 false
     else pure none
 
+  negatives.set (neg1FromShared?, neg2FromShared?)
   let checkDisjointCert : TermElabM (Option (Expr × Expr)) := do
     if !doWit || san1.report.isVacuous || san2.report.isVacuous || (s1Proved && s2Proved) then
       return none
@@ -1087,10 +1109,14 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
       | none =>
         pure (cRel, cKind, cGoal, cPrf, false)
     let cCert? ← mkKernelCert finalKind finalCG finalCP
+    -- Disjoint conclusions alone do not certify alignment refutation (e.g. sharedPre may be unsatisfiable
+    -- or both conclusions identically false); preserve `refuteCert?` only when the base relation carried a witness.
+    let witRefuteCert? := (comp.separationWitnesses.find? fun w =>
+      w.target == "ASSUMPTIONS" || w.target == "CONCLUSIONS_ON_SHARED").map (·.certificate)
     let (v, ck, vg?, vp?) ← resolveLayer1Verdict s1Orig s2Orig san1 san2 imp12? imp21? neg1FromShared? neg2FromShared?
     return {
       verdict := v
-      method := method
+      method := canonicalOutcomeMethod v method
       explanation := if finalDisj then expl ++ " (Conclusions are mutually disjoint on shared valid inputs.)" else expl
       witnesses := witOverride?.getD wits
       compDiff := compOverride?.map (fun cd => { cd with disjointOnSharedDomain := finalDisj })
@@ -1101,6 +1127,9 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
       verdictPrf? := vp?
       contractRel := if cCert?.isSome then finalRel else .none
       contractCert? := cCert?
+      refuteCert? := witRefuteCert?
+      directImp12? := imp12?
+      directImp21? := imp21?
     }
 
   -- Case 1: Equivalent Domains (`Pre₁ ↔ Pre₂`)
@@ -1264,7 +1293,7 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
           let (v, ck, vg?, vp?) ← resolveLayer1Verdict s1Orig s2Orig san1 san2 imp12? imp21? neg1FromShared? neg2FromShared?
           return {
             verdict := v
-            method := "euf-subject-abstraction"
+            method := canonicalOutcomeMethod v "euf-subject-abstraction"
             explanation := "Equivalent domain, and under uninterpreted shared subject abstraction one conclusion strictly tightens the other."
             witnesses := witsEuf
             compDiff := compEuf
@@ -1275,6 +1304,8 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
             contractRel := eufRel
             contractCert? := some hit.cert
             refuteCert? := eufRefuteCert?
+            directImp12? := imp12?
+            directImp21? := imp21?
           }
 
       -- 1d. True divergence / separated components / disjoint conclusions
@@ -1289,12 +1320,8 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
           "Equivalent preconditions, and conclusions are mutually disjoint on valid inputs."
           78 .disjointConclusions "disjoint_shared" dG dP none none
 
-      if (s1Proved && s2Refuted) || (s2Proved && s1Refuted) || (s1Refuted && s2Refuted) then
-        if let (some (g1, p1), some (g2, p2)) := (san1.truthProof?, san2.truthProof?) then
-          let kind := if s1Refuted && s2Refuted then "both_refuted" else "truth_divergence"
-          return ← buildContractOutcome "truth-divergence"
-            "Same preconditions, and statement truth values diverge with kernel-verified witnesses."
-            77 .separatedComponents kind (mkApp2 (mkConst ``And) g1 g2) (← mkAndIntro p1 p2) none none
+      -- Whole-statement truth values are collected by the engine. A component
+      -- separation requires one of the directional witnesses above.
 
   -- Case 2: S₁ has Strictly Broader Domain (`Pre₂ → Pre₁` strictly, with `Pre₁ ∧ ¬Pre₂` witness)
   if domStr == "left_broader" then
@@ -1481,7 +1508,7 @@ private def evaluateAlignedContractCore (s1Orig s2Orig : Expr) (cand : AlignedCa
   let (vFin, ckFin, vgFin?, vpFin?) ← resolveLayer1Verdict s1Orig s2Orig san1 san2 none none neg1FromShared? neg2FromShared?
   return {
     verdict := vFin
-    method := if vFin == .unknown then "unresolved-components" else ckFin
+    method := canonicalOutcomeMethod vFin (if vFin == .unknown then "unresolved-components" else ckFin)
     explanation :=
       if vFin == .unknown then "Aligned binders, but solver could not certify equivalence, implication, or falsification."
       else "Truth/refutation certified directly on aligned statements."
@@ -1505,7 +1532,8 @@ def evaluateAlignedContract (s1Orig s2Orig : Expr) (cand : AlignedCandidate)
     (needRefute : Bool := true) (fastOnly : Bool := false) :
     TermElabM CandidateOutcome := do
   let cacheForCand := if cand.levelAlignKind == .exactOrBijective then closedImpCache? else none
-  let out ← evaluateAlignedContractCore cand.s1Eff cand.s2Eff cand san1 san2 cacheForCand needRefute fastOnly
+  let negatives ← IO.mkRef (none, none)
+  let out ← evaluateAlignedContractCore negatives cand.s1Eff cand.s2Eff cand san1 san2 cacheForCand needRefute fastOnly
   let outNorm ←
     match cand.levelAlignKind with
     | .exactOrBijective => pure out
@@ -1593,16 +1621,13 @@ def evaluateAlignedContract (s1Orig s2Orig : Expr) (cand : AlignedCandidate)
         pure { out with verdict := .unknown, method := "level-conclusion-specialized-demoted", verdictCertKind := "none", verdictGoal? := none, verdictPrf? := none, contractRel := .none, contractCert? := none, rank := 20 }
       else
         pure out
-  let autoRefute? :=
-    if outNorm.refuteCert?.isSome then outNorm.refuteCert?
-    else if outNorm.contractRel.isSeparation && outNorm.contractCert?.isSome then outNorm.contractCert?
-    else none
   return {
     outNorm with
     alignmentDesc := cand.permDesc
     isIdentityOrder := cand.isIdentityOrder
     isNameMatched := cand.isNameMatched
-    refuteCert? := autoRefute?
+    leftRefutation? := (← negatives.get).1
+    rightRefutation? := (← negatives.get).2
   }
 
 end LeanStatDiff

@@ -2,6 +2,7 @@ import Lean
 import LeanStatDiff.Types
 import LeanStatDiff.Canonicalize
 import LeanStatDiff.Cert
+import LeanStatDiff.Facts
 import LeanStatDiff.EnvIndex
 import LeanStatDiff.Decompose
 import LeanStatDiff.Prover
@@ -53,8 +54,18 @@ private def proveRawTrueFromVacuous (sRaw hCanon cForm hDecomp negPreG negPreP :
       return none)
     (fun _ => return none)
 
+/-- Return a checked refutation of the canonical statement, possibly at a universe instance. -/
+private def secondPassSanityHit? (sCanon : Expr) :
+    TermElabM (Option (String × Array BindingAssignment × Expr × Expr)) := do
+  unless ← pass2EntryEnabled "LEANDIFF_PASS2_SINGLE" true do return none
+  let some (sEff, _, w, assigns, _, p) ← tryRefuteStatementPass2WithSpecDetailed sCanon | return none
+  let goal := mkApp (mkConst ``Not) sEff
+  if ← verifyInKernel goal p then return some (w, assigns, goal, p)
+  recordPass2CertLiftFailure
+  return none
+
 /-- Run certified Cedar-style sanity & declarative domain-hazard checks on `s`. -/
-def analyzeSanityCert (s : Expr) : TermElabM SanityWithCert :=
+def analyzeSanityCert (s : Expr) (allowPass2 : Bool := true) : TermElabM SanityWithCert :=
   withAmpleHeartbeats do
   let (sCanon, _) ← canonicalizeStmtWithProof s
   let (isVac, vacPair?, isAntiValid, antiCert?, antiWit?, hasRedundant, redCert?, hazards, domainHazards, numObj, numHyps) ←
@@ -209,6 +220,11 @@ def analyzeSanityCert (s : Expr) : TermElabM SanityWithCert :=
       else
         pure (StmtTruthStatus.contingentOrOpen, none, none)
 
+  let extra ← if allowPass2 && truth == .contingentOrOpen then secondPassSanityHit? sCanon else pure none
+  let (truth, truthProof?, ctrexAssigns?) := match extra with
+    | some (w, assigns, g, prf) => (StmtTruthStatus.refutedFalse w, some (g, prf), some assigns)
+    | none => (truth, truthProof?, ctrexAssigns?)
+
   return {
     report := {
       numBinders := numObj
@@ -238,11 +254,10 @@ private structure PendingDiffResult where
   verdictGoal?             : Option Expr := none
   verdictPrf?              : Option Expr := none
   trivialBothTrueCert?     : Option KernelCert := none
+  directEquivCert?         : Option KernelCert := none
   vacuousOverallKind       : String := "none"
   vacuousOverallGoal?      : Option Expr := none
   vacuousOverallPrf?       : Option Expr := none
-  vacuousLeftTrueVerified  : Bool := false
-  vacuousRightTrueVerified : Bool := false
 
 private def enforceCertifiedResult (s1Raw s2Raw : Expr) (p : PendingDiffResult) : MetaM DiffResult := do
   let r := p.result
@@ -343,9 +358,13 @@ private def enrichSanityReportCerts (sRaw sCanon hCanon : Expr) (san : SanityWit
         mkKernelCert "proved_true" sRaw rp
       | .refutedFalse _, some (ng, p) =>
         match ← liftFalseGoalToRaw sRaw sCanon hCanon ng p with
-        | some (rg, rp) => mkKernelCert "proved_false" rg rp
-        | none => pure none
+          | some (rg, rp) => mkKernelCert "proved_false" rg rp
+          | none => pure none
       | _, _ => pure none
+  let vacuousTruthCert ←
+    match san.report.isVacuous, san.report.truthStatus, san.truthProof? with
+    | true, .provedTrue _, some (_, p) => mkKernelCert "vacuous_true" sRaw (← liftTrueToRaw sRaw hCanon p)
+    | _, _, _ => pure none
   let redCert? ←
     match san.redundantCert? with
     | some (rg, rp) => mkKernelCert "redundant_assumptions" rg rp
@@ -353,6 +372,7 @@ private def enrichSanityReportCerts (sRaw sCanon hCanon : Expr) (san : SanityWit
   return {
     san.report with
     truthCert := truthCert?
+    vacuousTruthCert := vacuousTruthCert
     redundantCert := redCert?
   }
 
@@ -378,7 +398,14 @@ private def buildDefEqLevelSpecCert? (s1Raw s2Raw s1 s2 h1Canon h2Canon d1 d2 : 
   else
     pure none
 
-partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :
+private structure AlignmentTrace where
+  left : Expr
+  right : Expr
+  correspondences : Array AlignmentEvidence := #[]
+  exhausted : Option Bool := none
+
+private def searchStatements (facts : IO.Ref (Array WholeFinding))
+    (trace : IO.Ref AlignmentTrace) (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :
     TermElabM PendingDiffResult :=
   withAmpleHeartbeats do
   let t0 ← IO.monoMsNow
@@ -386,13 +413,14 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
   let s2Raw ← generalizeUniverseMVars s2
   let pp1 ← match leftLabel with | some s => pure s | none => pure s!"{← ppExpr s1Raw}"
   let pp2 ← match rightLabel with | some s => pure s | none => pure s!"{← ppExpr s2Raw}"
-  let (s1, h1Canon) ← canonicalizeStmtWithProof s1Raw
-  let (s2, h2Canon) ← canonicalizeStmtWithProof s2Raw
+  let (s1, h1Canon, fb1) ← canonicalizeStmtWithStatus s1Raw
+  let (s2, h2Canon, fb2) ← canonicalizeStmtWithStatus s2Raw
 
-  let san1 ← analyzeSanityCert s1
-  let san2 ← analyzeSanityCert s2
-  let san1Rep ← enrichSanityReportCerts s1Raw s1 h1Canon san1
-  let san2Rep ← enrichSanityReportCerts s2Raw s2 h2Canon san2
+  trace.set { left := s1, right := s2 }
+  let san1 ← analyzeSanityCert s1 false
+  let san2 ← analyzeSanityCert s2 false
+  let san1Rep := { (← enrichSanityReportCerts s1Raw s1 h1Canon san1) with normalizationFallback := fb1 }
+  let san2Rep := { (← enrichSanityReportCerts s2Raw s2 h2Canon san2) with normalizationFallback := fb2 }
 
   let mut wholeWits : Array String := #[]
   if let .refutedFalse w := san1.report.truthStatus then wholeWits := wholeWits.push s!"¬S₁: {w}"
@@ -402,7 +430,7 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
   --    while also synthesizing the vacuous side's truth proof and combining it with the other side's evidence.
   if san1.report.isVacuous || san2.report.isVacuous then
     let t1 ← IO.monoMsNow
-    let (v, expl, vg?, vp?, vacKind, vacGoal?, vacPrf?, lVacTrue, rVacTrue) ← do
+    let (v, expl, vg?, vp?, vacKind, vacGoal?, vacPrf?) ← do
       if san1.report.isVacuous && san2.report.isVacuous then
         match san1.vacuousCert?, san2.vacuousCert? with
         | some (c1, d1, ng1, np1), some (c2, d2, ng2, np2) =>
@@ -418,10 +446,10 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
           | some (vg1, vp1), some (vg2, vp2) =>
             pure (Verdict.vacuousBoth, "Both S₁ and S₂ have contradictory/unsatisfiable preconditions (vacuously true).",
               some (mkApp2 (Lean.mkConst ``And) vg1 vg2), some (← mkAndIntro vp1 vp2),
-              ovKind, ovGoal?, ovPrf?, prf1?.isSome, prf2?.isSome)
+              ovKind, ovGoal?, ovPrf?)
           | _, _ =>
-            pure (Verdict.unknown, "Vacuity certificate synthesis failed.", none, none, "none", none, none, false, false)
-        | _, _ => pure (Verdict.unknown, "Vacuity certificate missing.", none, none, "none", none, none, false, false)
+            pure (Verdict.unknown, "Vacuity certificate synthesis failed.", none, none, "none", none, none)
+        | _, _ => pure (Verdict.unknown, "Vacuity certificate missing.", none, none, "none", none, none)
       else if san1.report.isVacuous then
         match san1.vacuousCert? with
         | some (c1, d1, ng1, np1) =>
@@ -440,9 +468,9 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
           match ← buildRawVacuousPair s1Raw h1Canon c1 d1 ng1 np1 with
           | some (vg1, vp1) =>
             pure (Verdict.vacuousLeft, "S₁ has contradictory/unsatisfiable preconditions (vacuously true trap)!",
-              some vg1, some vp1, ovKind, ovGoal?, ovPrf?, prf1?.isSome, false)
-          | none => pure (Verdict.unknown, "Vacuity certificate synthesis failed.", none, none, "none", none, none, false, false)
-        | none => pure (Verdict.unknown, "Vacuity certificate missing.", none, none, "none", none, none, false, false)
+              some vg1, some vp1, ovKind, ovGoal?, ovPrf?)
+          | none => pure (Verdict.unknown, "Vacuity certificate synthesis failed.", none, none, "none", none, none)
+        | none => pure (Verdict.unknown, "Vacuity certificate missing.", none, none, "none", none, none)
       else
         match san2.vacuousCert? with
         | some (c2, d2, ng2, np2) =>
@@ -461,9 +489,9 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
           match ← buildRawVacuousPair s2Raw h2Canon c2 d2 ng2 np2 with
           | some (vg2, vp2) =>
             pure (Verdict.vacuousRight, "S₂ has contradictory/unsatisfiable preconditions (vacuously true trap)!",
-              some vg2, some vp2, ovKind, ovGoal?, ovPrf?, false, prf2?.isSome)
-          | none => pure (Verdict.unknown, "Vacuity certificate synthesis failed.", none, none, "none", none, none, false, false)
-        | none => pure (Verdict.unknown, "Vacuity certificate missing.", none, none, "none", none, none, false, false)
+              some vg2, some vp2, ovKind, ovGoal?, ovPrf?)
+          | none => pure (Verdict.unknown, "Vacuity certificate synthesis failed.", none, none, "none", none, none)
+        | none => pure (Verdict.unknown, "Vacuity certificate missing.", none, none, "none", none, none)
     return {
       result := {
         leftStmt := pp1, rightStmt := pp2, verdict := v,
@@ -477,15 +505,44 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
       vacuousOverallKind := vacKind
       vacuousOverallGoal? := vacGoal?
       vacuousOverallPrf? := vacPrf?
-      vacuousLeftTrueVerified := lVacTrue
-      vacuousRightTrueVerified := rVacTrue
     }
 
-  -- 2. Direct definitional equivalence -> literal `s1Raw ↔ s2Raw'` (up to bijective universe renaming)
+  let s1Proved := match san1.report.truthStatus with | .provedTrue _ => true | _ => false
+  let s2Proved := match san2.report.truthStatus with | .provedTrue _ => true | _ => false
+  let s1Refuted := match san1.report.truthStatus with | .refutedFalse _ => true | _ => false
+  let s2Refuted := match san2.report.truthStatus with | .refutedFalse _ => true | _ => false
+
+  -- 2. Direct definitional equivalence -> literal `s1Raw ↔ s2Raw'` (up to bijective universe renaming).
+  --    When BOTH statements are independently refuted false, `BOTH_FALSIFIED` takes priority so dual
+  --    falsehoods are never masked as `EQUIVALENT`, while preserving `directEquivCert?` in Layer 2/3.
   if let some s2DefEq ← findBijectiveLevelDefEq? s1 s2 then
     if let some (iffGoal, iffPrf) ←
         liftIffGoalToRaw s1Raw s2Raw s1 s2 h1Canon h2Canon (mkApp2 (mkConst ``Iff) s1 s2DefEq) (mkApp (mkConst ``Iff.refl) s1) then
       let cert? ← mkKernelCert "definitional_iff" iffGoal iffPrf
+      if s1Refuted && s2Refuted then
+        if let (some (g1, p1), some (g2, p2)) := (san1.truthProof?, san2.truthProof?) then
+          match ← liftFalseGoalToRaw s1Raw s1 h1Canon g1 p1,
+                ← liftFalseGoalToRaw s2Raw s2 h2Canon g2 p2 with
+          | some (ng1, rp1), some (ng2, rp2) =>
+            let g := mkApp2 (mkConst ``And) ng1 ng2
+            let t1 ← IO.monoMsNow
+            return {
+              result := {
+                leftStmt := pp1, rightStmt := pp2, verdict := .bothFalsified,
+                method := "both-refuted",
+                explanation := "Both S₁ and S₂ are refuted false by kernel-verified counterexamples (also definitionally equivalent; BOTH_FALSIFIED takes priority over EQUIVALENT).",
+                witnesses := wholeWits, leftSanity := san1Rep, rightSanity := san2Rep, componentDiff := none,
+                elapsedMs := t1 - t0,
+                contractRel := if cert?.isSome then .alignedEquivalent else .none,
+                contractCert := cert?,
+                alignment := some "definitional (raw)"
+              }
+              certKind := "both_refuted"
+              verdictGoal? := some g
+              verdictPrf? := some (← mkAndIntro rp1 rp2)
+              directEquivCert? := cert?
+            }
+          | _, _ => pure ()
       let t1 ← IO.monoMsNow
       return {
         result := {
@@ -501,18 +558,15 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
         certKind := "definitional_iff"
         verdictGoal? := some iffGoal
         verdictPrf? := some iffPrf
+        directEquivCert? := cert?
       }
-
-  let s1Proved := match san1.report.truthStatus with | .provedTrue _ => true | _ => false
-  let s2Proved := match san2.report.truthStatus with | .provedTrue _ => true | _ => false
-  let s1Refuted := match san1.report.truthStatus with | .refutedFalse _ => true | _ => false
-  let s2Refuted := match san2.report.truthStatus with | .refutedFalse _ => true | _ => false
 
   -- 3. Evaluate type-compatible binder alignments under Two-Layer Contract Core
   --    Layer 1 EQUIVALENT/IMPLIES is existential (∃ admissible alignment);
   --    Layer 2 component separation requires ALL complete admissible alignments to be kernel-refuted (∀ π ∈ Π).
   let impCache : IO.Ref (Option (Option (Expr × Expr × String)) × Option (Option (Expr × Expr × String))) ← IO.mkRef (none, none)
-  let alignedPair ← forEachLevelAlignedCandidates s1 s2 true fun cands _ => do
+  let skippedCorrespondences ← IO.mkRef false
+  let enumeration ← enumerateLevelAlignedCandidates s1 s2 true fun cands _ => do
     let mut outs : Array CandidateOutcome := #[]
     let mut seenUnrefuted := false
     let mut stop := false
@@ -524,11 +578,16 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
       if out.refuteCert?.isNone then
         seenUnrefuted := true
       if out.verdict == Verdict.equivalent && out.verdictPrf?.isSome then
+        if outs.size < cands.size then skippedCorrespondences.set true
         stop := true
         break
     return (outs, stop)
-  let outcomes : Array CandidateOutcome := alignedPair.1
-  let allComplete : Bool := alignedPair.2
+  let outcomes := enumeration.outcomes
+  let exhausted := enumeration.exhausted && !(← skippedCorrespondences.get)
+  let allComplete := enumeration.foundCandidate && exhausted
+  trace.modify fun t => { t with exhausted := some exhausted, correspondences := outcomes.map fun o =>
+    { mapping := o.alignmentDesc, components := o.compDiff, relation := o.contractRel
+      relationCert := o.contractCert?, refutation := o.refuteCert? } }
 
   let betterLayer1 (a b : CandidateOutcome) : Bool :=
     if a.rank != b.rank then a.rank > b.rank
@@ -625,31 +684,105 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
       pure (some (mkApp2 (mkConst ``And) ng1 ng2, ← mkAndIntro p1 p2))
     | _ => pure none
 
-  -- 3a. Aligned `EQUIVALENT` (`s1Raw ↔ s2Raw`)
-  if let some best := bestAlignedOpt then
-    if best.verdict == Verdict.equivalent then
-      if let (some vg, some vp) := (best.verdictGoal?, best.verdictPrf?) then
-        if let some (rg, rp) ← liftCandidateToRaw .equivalent vg vp then
-          let t1 ← IO.monoMsNow
-          return {
-            result := {
-              leftStmt := pp1, rightStmt := pp2, verdict := .equivalent,
-              method := best.method, explanation := best.explanation,
-              witnesses := alignedWits, leftSanity := san1Rep, rightSanity := san2Rep,
-              componentDiff := alignedComp?, elapsedMs := t1 - t0,
-              contractRel := alignedRel, contractCert := alignedCCert?,
-              alignment := alignmentNote?, allAlignmentsRefuted := allRefuted,
-              alignmentsChecked := outcomes.size, allAlignmentsComplete := allComplete
-            }
-            certKind := best.verdictCertKind
-            verdictGoal? := some rg
-            verdictPrf? := some rp
+  -- 3a. Priority check for dual falsehood: when BOTH statements are independently refuted false,
+  --     `BOTH_FALSIFIED` takes priority over aligned/skeleton `EQUIVALENT`, while preserving any direct
+  --     `S₁ ↔ S₂` certificate in Layer 2 (`directEquivCert?`) and Layer 3 (`alignedRel`).
+  let record (v : Verdict) (kind : String) (pair : Option (Expr × Expr))
+      (wl wr : Option SeparationWitness := none) : MetaM Unit := do
+    let some (g, p) := pair | return
+    let some (rawG, rawP) ← liftCandidateToRaw v g p | return
+    if let some c ← verifyVerdictCert s1Raw s2Raw v kind rawG rawP then
+      facts.modify (·.push ⟨v, c, wl, wr⟩)
+  for o in outcomes do
+    let witness (side : String) := o.compDiff.separationWitnesses.find? fun w =>
+      w.target == "CONCLUSIONS_ON_SHARED" && w.failsIn == side
+    record .leftFalsified "left_falsified" o.leftRefutation? (witness "A") none
+    record .rightFalsified "right_falsified" o.rightRefutation? none (witness "B")
+    record .impliesLeftOnly "one_way_aligned_imp" o.directImp12?
+    record .impliesRightOnly "one_way_aligned_imp" o.directImp21?
+    if let (some g, some p) := (o.verdictGoal?, o.verdictPrf?) then
+      record o.verdict o.verdictCertKind (some (g, p))
+  let (cache12, cache21) ← impCache.get
+  if let some (g, p, _) := cache12.join then record .impliesLeftOnly "one_way_relevant_imp" (some (g, p))
+  if let some (g, p, _) := cache21.join then record .impliesRightOnly "one_way_relevant_imp" (some (g, p))
+  let alignedEquivRaw? : Option (String × Expr × Expr × Option KernelCert) ←
+    match bestAlignedOpt with
+    | some best => do
+      match best.verdict, best.verdictGoal?, best.verdictPrf? with
+      | .equivalent, some vg, some vp =>
+        match ← liftCandidateToRaw .equivalent vg vp with
+        | some (rg, rp) =>
+          let ec := ((← facts.get).find? (fun f => f.verdict == .equivalent)).map (·.cert)
+          pure (some (best.verdictCertKind, rg, rp, ec))
+        | none => pure none
+      | _, _, _ => pure none
+    | none => pure none
+
+  let skelOpt ← if alignedEquivRaw?.isSome then pure none else checkFirstOrderSkeletonCert s1 s2
+  if let some (v, k, g, p) := skelOpt then record v k (some (g, p))
+
+  if s1Refuted && s2Refuted then
+    if let (some (g1, p1), some (g2, p2)) := (san1.truthProof?, san2.truthProof?) then
+      match ← liftFalseGoalToRaw s1Raw s1 h1Canon g1 p1,
+            ← liftFalseGoalToRaw s2Raw s2 h2Canon g2 p2 with
+      | some (ng1, rp1), some (ng2, rp2) =>
+        let directEq? : Option KernelCert ← do
+          match alignedEquivRaw? with
+          | some (_, _, _, some ec) => pure (some ec)
+          | _ =>
+            match skelOpt with
+            | some (.equivalent, ck, _sg, sp) =>
+              let (rg, rp) ← liftIffToRaw s1Raw s2Raw h1Canon h2Canon sp
+              verifyVerdictCert s1Raw s2Raw .equivalent ck rg rp
+            | _ => pure none
+        let g := mkApp2 (mkConst ``And) ng1 ng2
+        let witsOut := wholeWits ++ alignedWits.filter (fun w => !wholeWits.contains w)
+        let expl :=
+          if directEq?.isSome then
+            "Both S₁ and S₂ are refuted false by kernel-verified counterexamples (direct S₁ ↔ S₂ also certified; BOTH_FALSIFIED takes priority over EQUIVALENT)."
+          else
+            "Both S₁ and S₂ are refuted false by kernel-verified counterexamples."
+        let t1 ← IO.monoMsNow
+        return {
+          result := {
+            leftStmt := pp1, rightStmt := pp2, verdict := .bothFalsified,
+            method := "both-refuted",
+            explanation := expl,
+            witnesses := witsOut, leftSanity := san1Rep, rightSanity := san2Rep,
+            componentDiff := alignedComp?, elapsedMs := t1 - t0,
+            contractRel := alignedRel, contractCert := alignedCCert?,
+            alignment := alignmentNote?, allAlignmentsRefuted := allRefuted,
+            alignmentsChecked := outcomes.size, allAlignmentsComplete := allComplete
           }
+          certKind := "both_refuted", verdictGoal? := some g, verdictPrf? := some (← mkAndIntro rp1 rp2)
+          directEquivCert? := directEq?
+        }
+      | _, _ => pure ()
+
+  -- 3b. Aligned `EQUIVALENT` (`s1Raw ↔ s2Raw`)
+  if let some best := bestAlignedOpt then
+    if let some (ck, rg, rp, ec?) := alignedEquivRaw? then
+      let t1 ← IO.monoMsNow
+      return {
+        result := {
+          leftStmt := pp1, rightStmt := pp2, verdict := .equivalent,
+          method := best.method, explanation := best.explanation,
+          witnesses := alignedWits, leftSanity := san1Rep, rightSanity := san2Rep,
+          componentDiff := alignedComp?, elapsedMs := t1 - t0,
+          contractRel := alignedRel, contractCert := alignedCCert?,
+          alignment := alignmentNote?, allAlignmentsRefuted := allRefuted,
+          alignmentsChecked := outcomes.size, allAlignmentsComplete := allComplete
+        }
+        certKind := ck
+        verdictGoal? := some rg
+        verdictPrf? := some rp
+        directEquivCert? := ec?
+      }
 
   -- 4. First-order uninterpreted skeleton instantiated onto concrete `(s1, s2)` and lifted to `(s1Raw, s2Raw)`
-  let skelOpt ← checkFirstOrderSkeletonCert s1 s2
   if let some (.equivalent, ck, _sg, sp) := skelOpt then
     let (rg, rp) ← liftIffToRaw s1Raw s2Raw h1Canon h2Canon sp
+    let ec? ← verifyVerdictCert s1Raw s2Raw .equivalent ck rg rp
     let t1 ← IO.monoMsNow
     return {
       result := {
@@ -665,7 +798,9 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
       certKind := ck
       verdictGoal? := some rg
       verdictPrf? := some rp
+      directEquivCert? := ec?
     }
+
 
   -- 5. Truth Separation & Single-Side Falsification (literal `S₁ ∧ ¬S₂'`, `¬S₁' ∧ S₂`, `¬S₁' ∧ ¬S₂'`, `¬S₁'`, `¬S₂'`)
   let truthDivHit? : Option (Verdict × String × String × Expr × Expr) ← do
@@ -716,6 +851,13 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
        best.verdict == Verdict.bothFalsified || best.verdict == Verdict.leftFalsified || best.verdict == Verdict.rightFalsified then
       if let (some vg, some vp) := (best.verdictGoal?, best.verdictPrf?) then
         if let some (rg, rp) ← liftCandidateToRaw best.verdict vg vp then
+          let canonMeth :=
+            match best.verdict with
+            | .leftFalsified => "left-falsified"
+            | .rightFalsified => "right-falsified"
+            | .bothFalsified => "both-refuted"
+            | .leftTrueRightFalse | .rightTrueLeftFalse => "truth-divergence"
+            | _ => best.method
           let t1 ← IO.monoMsNow
           let falsWits :=
             if allRefuted then alignedWits
@@ -724,7 +866,7 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
           return {
             result := {
               leftStmt := pp1, rightStmt := pp2, verdict := best.verdict,
-              method := best.method, explanation := best.explanation,
+              method := canonMeth, explanation := best.explanation,
               witnesses := falsWits, leftSanity := san1Rep, rightSanity := san2Rep,
               componentDiff := alignedComp?, elapsedMs := t1 - t0,
               contractRel := alignedRel, contractCert := alignedCCert?,
@@ -774,10 +916,13 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
   let imp12? ← cachedClosedRelevantImp false s1 s2 (some impCache)
   let imp21? ← cachedClosedRelevantImp true s1 s2 (some impCache)
 
+  if let some (g, p, _) := imp12? then record .impliesLeftOnly "one_way_relevant_imp" (some (g, p))
+  if let some (g, p, _) := imp21? then record .impliesRightOnly "one_way_relevant_imp" (some (g, p))
   if let (some (g12, p12, _), some (g21, p21, _)) := (imp12?, imp21?) then
     if !s1Proved && !s2Proved && g12 == (← mkArrow s1 s2) && g21 == (← mkArrow s2 s1) then
       let canonIff ← mkAppM ``Iff.intro #[p12, p21]
       let (rg, rp) ← liftIffToRaw s1Raw s2Raw h1Canon h2Canon canonIff
+      let ec? ← verifyVerdictCert s1Raw s2Raw .equivalent "oracle_biconditional" rg rp
       let t1 ← IO.monoMsNow
       return {
         result := {
@@ -791,6 +936,7 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
           alignmentsChecked := outcomes.size, allAlignmentsComplete := allComplete
         }
         certKind := "oracle_biconditional", verdictGoal? := some rg, verdictPrf? := some rp
+        directEquivCert? := ec?
       }
 
   -- Aligned Contract one-way implication (preserves Layer 2 domain/conclusion/EUF relation!)
@@ -930,165 +1076,85 @@ partial def compareExprsImpl (s1 s2 : Expr) (leftLabel : Option String := none) 
     }
   }
 
-/-- Project `DiffResult` + `ResidualReduction` + optional `A ∧ B` / vacuous overall certs into `OverallRelationV1`. -/
-private def computeOverallRelationV1 (res : DiffResult) (resRed : ResidualReduction)
-    (bothTrueCert? : Option KernelCert) (vacKind : String := "none")
-    (vacOverallCert? : Option KernelCert := none)
-    (vacLeftTrue : Bool := false) (vacRightTrue : Bool := false) : OverallRelationV1 :=
-  let isTrueSide (s : SanityReport) : Bool :=
-    (match s.truthStatus with | .provedTrue _ => true | _ => false) && s.truthCert.isSome
-  let isVacSide (s : SanityReport) : Bool := s.isVacuous && s.truthCert.isSome
-  let isFalseSide (s : SanityReport) : Bool :=
-    (match s.truthStatus with | .refutedFalse _ => true | _ => false) && s.truthCert.isSome
-  let aTrue := isTrueSide res.leftSanity
-  let bTrue := isTrueSide res.rightSanity
-  let aVac := isVacSide res.leftSanity || vacLeftTrue
-  let bVac := isVacSide res.rightSanity || vacRightTrue
-  let aFalse := isFalseSide res.leftSanity
-  let bFalse := isFalseSide res.rightSanity
-  let trivAB := aFalse || bTrue || bVac
-  let trivBA := bFalse || aTrue || aVac
 
-  match res.verdict, res.kernelCert with
-  | .equivalent, some kc =>
-    let tier := classifyEquivalenceTier kc.certKind
-    let warn := match tier with
-      | "ALIGNED_COMPONENT_SEARCH" =>
-        some "Variables, assumptions, and conclusions were aligned, but equivalence of some components was proved via automated proof search and may rely on library theorems."
-      | "CLOSED_LOGIC_ONLY" =>
-        some "Proved logically equivalent as closed propositions without aligned assumption/conclusion structure; check whether both hold independently rather than expressing the same property."
-      | _ => none
-    {
-      status := "EQUIVALENT"
-      equivalenceTier := some tier
-      advisoryWarning := warn
-      aImpliesB := "PROVED"
-      bImpliesA := "PROVED"
-      certificate := some kc
-    }
-  | .bothFalsified, some kc =>
-    {
-      status := "TRIVIALLY_EQUIVALENT_BOTH_FALSE"
-      equivalenceTier := none
-      advisoryWarning := some "Statement A and Statement B are both proved false independently without an aligned/skeleton equivalence proof; A ↔ B holds trivially by truth values, not semantic equivalence."
-      aImpliesB := "PROVED_TRIVIALLY"
-      bImpliesA := "PROVED_TRIVIALLY"
-      certificate := some { kc with certKind := "trivially_equivalent_both_false" }
-    }
-  | .leftTrueRightFalse, cert? =>
-    {
-      status := "INEQUIVALENT"
-      aImpliesB := "DISPROVED"
-      bImpliesA := "PROVED_TRIVIALLY"
-      certificate := cert?
-    }
-  | .rightTrueLeftFalse, cert? =>
-    {
-      status := "INEQUIVALENT"
-      aImpliesB := "PROVED_TRIVIALLY"
-      bImpliesA := "DISPROVED"
-      certificate := cert?
-    }
-  | .impliesLeftOnly, cert? =>
-    {
-      status := "A_IMPLIES_B_ONLY"
-      aImpliesB := "PROVED"
-      bImpliesA := if trivBA then "PROVED_TRIVIALLY" else "UNPROVED"
-      certificate := cert?
-    }
-  | .impliesRightOnly, cert? =>
-    {
-      status := "B_IMPLIES_A_ONLY"
-      aImpliesB := if trivAB then "PROVED_TRIVIALLY" else "UNPROVED"
-      bImpliesA := "PROVED"
-      certificate := cert?
-    }
-  | .vacuousBoth, cert? =>
-    {
-      status := "TRIVIALLY_EQUIVALENT_BOTH_TRUE"
-      advisoryWarning := some "Both Statement A and Statement B have contradictory assumptions and hold vacuously; A ↔ B holds trivially by truth values, not semantic equivalence."
-      aImpliesB := "PROVED_TRIVIALLY"
-      bImpliesA := "PROVED_TRIVIALLY"
-      certificate := vacOverallCert? <|> cert?
-    }
-  | .vacuousLeft, _ =>
-    match vacKind, vacOverallCert? with
-    | "left_true_right_false", some oc =>
-      {
-        status := "INEQUIVALENT"
-        aImpliesB := "DISPROVED"
-        bImpliesA := "PROVED_TRIVIALLY"
-        certificate := some oc
-      }
-    | "both_true", some oc =>
-      {
-        status := "TRIVIALLY_EQUIVALENT_BOTH_TRUE"
-        advisoryWarning := some "Statement A has contradictory assumptions (holds vacuously) and Statement B is proved true independently; A ↔ B holds trivially by truth values, not semantic equivalence."
-        aImpliesB := "PROVED_TRIVIALLY"
-        bImpliesA := "PROVED_TRIVIALLY"
-        certificate := some oc
-      }
-    | _, _ =>
-      {
-        status := "NEITHER_PROVED"
-        aImpliesB := if trivAB then "PROVED_TRIVIALLY" else "UNPROVED"
-        bImpliesA := if trivBA then "PROVED_TRIVIALLY" else "UNPROVED"
-        certificate := none
-      }
-  | .vacuousRight, _ =>
-    match vacKind, vacOverallCert? with
-    | "right_true_left_false", some oc =>
-      {
-        status := "INEQUIVALENT"
-        aImpliesB := "PROVED_TRIVIALLY"
-        bImpliesA := "DISPROVED"
-        certificate := some oc
-      }
-    | "both_true", some oc =>
-      {
-        status := "TRIVIALLY_EQUIVALENT_BOTH_TRUE"
-        advisoryWarning := some "Statement A is proved true independently and Statement B has contradictory assumptions (holds vacuously); A ↔ B holds trivially by truth values, not semantic equivalence."
-        aImpliesB := "PROVED_TRIVIALLY"
-        bImpliesA := "PROVED_TRIVIALLY"
-        certificate := some oc
-      }
-    | _, _ =>
-      {
-        status := "NEITHER_PROVED"
-        aImpliesB := if trivAB then "PROVED_TRIVIALLY" else "UNPROVED"
-        bImpliesA := if trivBA then "PROVED_TRIVIALLY" else "UNPROVED"
-        certificate := none
-      }
-  | .unknown, _ =>
-    if res.method == "both-provably-true-unaligned" && bothTrueCert?.isSome then
-      {
-        status := "TRIVIALLY_EQUIVALENT_BOTH_TRUE"
-        advisoryWarning := some "Statement A and Statement B are both proved true independently without an aligned/skeleton equivalence proof; A ↔ B holds trivially by truth values, not semantic equivalence."
-        aImpliesB := "PROVED_TRIVIALLY"
-        bImpliesA := "PROVED_TRIVIALLY"
-        certificate := bothTrueCert?
-      }
-    else if resRed.status == .reduced && resRed.refuted && resRed.targetKind == some .closedIff && resRed.exactRefuteCert.isSome then
-      {
-        status := "INEQUIVALENT"
-        aImpliesB := if trivAB then "PROVED_TRIVIALLY" else "UNPROVED"
-        bImpliesA := if trivBA then "PROVED_TRIVIALLY" else "UNPROVED"
-        certificate := resRed.exactRefuteCert
-      }
-    else
-      {
-        status := "NEITHER_PROVED"
-        aImpliesB := if trivAB then "PROVED_TRIVIALLY" else "UNPROVED"
-        bImpliesA := if trivBA then "PROVED_TRIVIALLY" else "UNPROVED"
-        certificate := none
-      }
-  | _, _ =>
-    {
-      status := "NEITHER_PROVED"
-      aImpliesB := if trivAB then "PROVED_TRIVIALLY" else "UNPROVED"
-      bImpliesA := if trivBA then "PROVED_TRIVIALLY" else "UNPROVED"
-      certificate := none
-    }
+/--
+Build Layer 2 (`LogicalRelationLayer`) and synced `OverallRelationV1` projection:
+- Syncs `status` and `certificate` for `LEFT_FALSIFIED`, `RIGHT_FALSIFIED`, `VACUOUS_LEFT`, `VACUOUS_RIGHT`.
+- Preserves directly proved `S₁ → S₂`, `S₂ → S₁`, and `S₁ ↔ S₂` facts even alongside falsification/vacuity.
+- Explicitly distinguishes "both true but structurally different" vs "both false (including masked direct equivalence)".
+-/
+private def buildLogicalRelationAndOverall (res : DiffResult) (resRed : ResidualReduction)
+    (summary : WholeSummary) (vacOverallCert? : Option KernelCert) :
+    LogicalRelationLayer × OverallRelationV1 := Id.run do
+  let l := summary.truth.left
+  let r := summary.truth.right
+  let lt := l.status == .provedTrue || l.isVacuous
+  let rt := r.status == .provedTrue || r.isVacuous
+  let lf := l.status == .refutedFalse
+  let rf := r.status == .refutedFalse
+  let abTriv := lf || rt
+  let baTriv := rf || lt
+  let tier := summary.iffCert.map (fun c => classifyEquivalenceTier c.certKind)
+  let dir (counterexample : Bool) (cert : Option KernelCert) (byTruth : Bool) :=
+    if counterexample then "DISPROVED"
+    else if cert.isSome then "PROVED"
+    else if byTruth then "PROVED_TRIVIALLY"
+    else "UNPROVED"
+  let exactNeg := resRed.status == .reduced && resRed.refuted &&
+    resRed.targetKind == some .closedIff && resRed.exactRefuteCert.isSome
+  let (status, cert) :=
+    if (lt && rf) || (lf && rt) then ("INEQUIVALENT", vacOverallCert? <|> res.kernelCert)
+    else if lf && rf then ("TRIVIALLY_EQUIVALENT_BOTH_FALSE",
+      res.kernelCert.map fun c => { c with certKind := "trivially_equivalent_both_false" })
+    else if summary.iffCert.isSome then ("EQUIVALENT", summary.iffCert)
+    else if lt && rt then ("TRIVIALLY_EQUIVALENT_BOTH_TRUE", vacOverallCert? <|> res.kernelCert)
+    else if exactNeg then ("INEQUIVALENT", resRed.exactRefuteCert)
+    else match res.verdict with
+      | .vacuousLeft => ("VACUOUS_LEFT", res.kernelCert)
+      | .vacuousRight => ("VACUOUS_RIGHT", res.kernelCert)
+      | .leftFalsified => ("LEFT_FALSIFIED", res.kernelCert)
+      | .rightFalsified => ("RIGHT_FALSIFIED", res.kernelCert)
+      | .bothDirections => ("BOTH_DIRECTIONS_PROVED", res.kernelCert)
+      | .impliesLeftOnly => ("A_IMPLIES_B_REVERSE_OPEN", summary.forward)
+      | .impliesRightOnly => ("B_IMPLIES_A_REVERSE_OPEN", summary.backward)
+      | _ => if lt then ("LEFT_PROVED_TRUE", l.certificate)
+             else if rt then ("RIGHT_PROVED_TRUE", r.certificate)
+             else ("NEITHER_PROVED", none)
+  let warning : Option String :=
+    if lf && rf && summary.iffCert.isSome then
+      some "Both statements have refutation certificates and a direct equivalence proof."
+    else if lt && rt && res.allAlignmentsRefuted then
+      some "Both statements hold. The structural layer records a witness for each admissible correspondence."
+    else if tier == some "ALIGNED_COMPONENT_SEARCH" then some "Equivalence uses proofs of aligned components."
+    else if tier == some "CLOSED_LOGIC_ONLY" then some "The equivalence certificate compares the closed propositions."
+    else none
+  let layer : LogicalRelationLayer := {
+    status, equivalenceTier := tier, advisoryWarning := warning, certificate := cert
+    aImpliesB := dir (lt && rf) summary.forward abTriv
+    bImpliesA := dir (rt && lf) summary.backward baTriv
+    aImpliesBByTruth := abTriv, bImpliesAByTruth := baTriv
+    aImpliesBProvedDirectly := summary.forward.isSome, bImpliesAProvedDirectly := summary.backward.isSome
+    aImpliesBCert := summary.forward, bImpliesACert := summary.backward
+    equivProvedDirectly := summary.iffCert.isSome, equivCert := summary.iffCert
+    equivCertKind := summary.iffCert.map (·.certKind) }
+  return (layer, { status, equivalenceTier := tier, advisoryWarning := warning,
+                   aImpliesB := layer.aImpliesB, bImpliesA := layer.bImpliesA, certificate := cert })
+
+/-- Build Layer 3 (`StructuralDiffLayer`) preserving alignment, component diff, and residual independently. -/
+private def buildStructuralDiffLayer (res : DiffResult) (resRed : ResidualReduction) : StructuralDiffLayer :=
+  let isAligned := res.componentDiff.isSome || res.alignmentsChecked > 0 || res.contractRel == .alignedEquivalent
+  {
+    aligned := isAligned
+    alignmentNote := res.alignment
+    alignmentsChecked := res.alignmentsChecked
+    allAlignmentsComplete := res.allAlignmentsComplete
+    allAlignmentsRefuted := res.allAlignmentsRefuted
+    contractRel := res.contractRel
+    hasContractCert := res.contractCert.isSome
+    contractCertKind := res.contractCert.map (·.certKind)
+    componentDiff := res.componentDiff
+    residual := some resRed
+  }
 
 private def formatSidePrefix (sideLabel? : Option String) : String :=
   match sideLabel? with
@@ -1116,13 +1182,29 @@ def validatePropExpr (e : Expr) (sideLabel? : Option String := none) (src? : Opt
     throwError "{pfx}Invalid proposition {srcDesc}: has type `{← ppExpr ty}`, expected `Prop`"
   return e
 
+/-- Enrich an unresolved side after the original comparison has collected direct and
+universe-specialized facts. New refutations cannot short-circuit those searches. -/
+private def augmentSideWithPass2 (sRaw : Expr) (side : SanityReport) :
+    TermElabM (SanityReport × Option String) := do
+  if side.truthStatus != .contingentOrOpen || side.isVacuous then return (side, none)
+  let (canon, hCanon) ← canonicalizeStmtWithProof sRaw
+  let some (w, assigns, g, p) ← secondPassSanityHit? canon | return (side, none)
+  let cert? ← match ← liftFalseGoalToRaw sRaw canon hCanon g p with
+    | some (rg, rp) => mkKernelCert "proved_false" rg rp
+    | none => pure none
+  let some c := cert? | do
+    recordPass2CertLiftFailure
+    return (side, none)
+  if let some sources := extractPass2SourcesFromLabel w then recordPass2CertVerified sources
+  return ({ side with truthStatus := .refutedFalse w, truthCert := some c, counterexample := some assigns }, some w)
+
 /--
 Main Cedar-style differential analyzer between two elaborated Lean propositions `s1` and `s2`,
 enforcing the Zero-TCB invariant that every non-`UNKNOWN` verdict carries a synchronous C++ kernel
 `KernelCert` whose theorem type matches `(s1Raw, s2Raw)`'s exact template and uses only `{propext, Classical.choice, Quot.sound}`.
 Runs `Residual R` reduction strictly post-decision and returns `(DiffResult, some (rExpr, suffPrf))` when reduced.
 -/
-def compareExprsWithResidualProof (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :
+private def compareExprsCollecting (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :
     TermElabM (DiffResult × Option (Expr × Expr)) := do
   let s1 ← validatePropExpr s1 (some "left") leftLabel
   let s2 ← validatePropExpr s2 (some "right") rightLabel
@@ -1131,7 +1213,9 @@ def compareExprsWithResidualProof (s1 s2 : Expr) (leftLabel : Option String := n
   let lLbl ← match leftLabel with | some s => pure s | none => pure s!"{← ppExpr s1RawOrig}"
   let rLbl ← match rightLabel with | some s => pure s | none => pure s!"{← ppExpr s2RawOrig}"
   let (s1Raw, s2Raw) := alignEntrypointUniverseParams s1RawOrig s2RawOrig
-  let pending ← compareExprsImpl s1Raw s2Raw (some lLbl) (some rLbl)
+  let facts ← IO.mkRef #[]
+  let trace ← IO.mkRef ({ left := s1Raw, right := s2Raw } : AlignmentTrace)
+  let pending ← searchStatements facts trace s1Raw s2Raw (some lLbl) (some rLbl)
   let baseRes ← enforceCertifiedResult s1RawOrig s2RawOrig pending
   let (s1RawRes, s1Canon, h1Canon, s2RawRes, s2Canon, h2Canon, lvlAlignComplete) ← do
     if baseRes.verdict == .unknown || baseRes.verdict == .impliesLeftOnly || baseRes.verdict == .impliesRightOnly then
@@ -1163,24 +1247,76 @@ def compareExprsWithResidualProof (s1 s2 : Expr) (leftLabel : Option String := n
     else pure none
   let (resRed, rPair?) ← computeResidualReduction s1RawRes s2RawRes s1Canon s2Canon h1Canon h2Canon baseRes closedImp? lvlAlignComplete
   let vacOverallCert? ← verifyVacuousOverallCert s1RawOrig s2RawOrig pending
-  let relV1 := computeOverallRelationV1 baseRes resRed pending.trivialBothTrueCert?
-    pending.vacuousOverallKind vacOverallCert? pending.vacuousLeftTrueVerified pending.vacuousRightTrueVerified
+  let mut allFacts := ← facts.get
+  for (v, c?) in #[(baseRes.verdict, baseRes.kernelCert), (.bothTrue, pending.trivialBothTrueCert?),
+      (.equivalent, pending.directEquivCert?)] do
+    if let some c := c? then allFacts := allFacts.push ⟨v, c, none, none⟩
+  let baseRes ← if ← pass2EntryEnabled "LEANDIFF_PASS2_SINGLE" true then do
+    let (left, lw) ← augmentSideWithPass2 s1Raw baseRes.leftSanity
+    let (right, rw) ← augmentSideWithPass2 s2Raw baseRes.rightSanity
+    let mut witnesses := baseRes.witnesses
+    if let some w := lw then witnesses := witnesses.push s!"¬S₁: {w}"
+    if let some w := rw then witnesses := witnesses.push s!"¬S₂: {w}"
+    pure { baseRes with leftSanity := left, rightSanity := right, witnesses }
+  else pure baseRes
+  let summary ← summarizeWholeFacts s1Raw s2Raw baseRes.leftSanity baseRes.rightSanity allFacts
+  let stmtTruth := summary.truth
+  let method := match summary.verdict with
+    | .bothTrue => "both-proved-true"
+    | .bothFalsified => "both-refuted"
+    | .leftFalsified => "left-falsified"
+    | .rightFalsified => "right-falsified"
+    | .leftTrueRightFalse | .rightTrueLeftFalse => "truth-divergence"
+    | _ => if summary.verdict == baseRes.verdict then baseRes.method else "certified-relation"
+  let explanation := if summary.verdict == baseRes.verdict then baseRes.explanation else
+    s!"Certified whole-statement result {summary.verdict}. A: {stmtTruth.left.status}, B: {stmtTruth.right.status}."
+  let baseRes := { baseRes with verdict := summary.verdict, kernelCert := summary.certificate, method, explanation }
+  let (logRel, relV1) := buildLogicalRelationAndOverall baseRes resRed summary vacOverallCert?
+  let trace ← trace.get
+  let structDiff := buildStructuralDiffLayer baseRes resRed
   -- Additive-only 10-A metadata: record independent single-statement provability from already-computed sanity reports
   -- without altering any verdict, certificate, certKind, residual computation, or downstream prover behavior.
-  let s1Proved := match baseRes.leftSanity.truthStatus with | .provedTrue _ => true | _ => false
-  let s2Proved := match baseRes.rightSanity.truthStatus with | .provedTrue _ => true | _ => false
+  let s1Proved := stmtTruth.left.status == .provedTrue || stmtTruth.left.isVacuous
+  let s2Proved := stmtTruth.right.status == .provedTrue || stmtTruth.right.isVacuous
   let leftElab? ← inspectElaboratedStmt s1RawOrig none none
   let rightElab? ← inspectElaboratedStmt s2RawOrig none none
+  -- Reporting is deliberately last. No inference or coverage calculation consumes this data.
+  let structDiff ← withoutModifyingState do
+    let checked := fun (s : Expr) (fallback : Bool) => do
+      if fallback then pure false else pure (← checkedContractDecomp? s).isSome
+    let observation ← if structDiff.aligned then pure none else do
+      let left ← observeStatementStructure trace.left
+      let right ← observeStatementStructure trace.right
+      pure (some { left, right, enumerationExhausted := trace.exhausted,
+                   reason := classifyAlignmentObservation left right trace.exhausted } : Option StructuralObservation)
+    pure { structDiff with
+      correspondences := trace.correspondences
+      observation := observation
+      leftDecompositionVerified := ← checked trace.left baseRes.leftSanity.normalizationFallback
+      rightDecompositionVerified := ← checked trace.right baseRes.rightSanity.normalizationFallback }
   return ({
     baseRes with
     residual := some resRed
     overallRelationV1 := some relV1
+    universeMismatchInferences := summary.universeMismatchInferences
+    statementTruth := some stmtTruth
+    logicalRelation := some logRel
+    structuralDiff := some structDiff
     s1Proved := s1Proved
     s2Proved := s2Proved
     anySideProved := s1Proved || s2Proved
     leftElaborated := leftElab?
     rightElaborated := rightElab?
   }, rPair?)
+
+def compareExprsWithResidualProof (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none)
+    (diagnostics? : Option (IO.Ref Pass2Diag) := none) :
+    TermElabM (DiffResult × Option (Expr × Expr)) := do
+  let ref ← match diagnostics? with
+    | some existing => pure existing
+    | none => IO.mkRef {}
+  let (result, residual) ← withPass2Diagnostics ref (compareExprsCollecting s1 s2 leftLabel rightLabel)
+  return ({ result with pass2Diag := some (← ref.get) }, residual)
 
 /-- Standard differential analyzer entrypoint returning `DiffResult`. -/
 def compareExprs (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :

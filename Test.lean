@@ -40,15 +40,196 @@ unsafe def runTestElab (act : TermElabM α) : IO α := do
   let (res, _, _) ← (act.run' {} {}).toIO coreCtx coreState
   return res
 
+initialize failedChecks : IO.Ref Nat ← IO.mkRef 0
+
 def assertCond (label : String) (cond : Bool) (detail : String := "") : IO Unit := do
   if cond then
     IO.println s!"  [PASS] {label}"
   else
-    throw <| IO.userError s!"[FAIL] {label} — {detail}"
+    failedChecks.modify (· + 1)
+    IO.eprintln s!"[FAIL] {label} — {detail}"
+
+/-- Enumerate even inconsistent certificate masks. The document supplies the expected
+answer. The implementation under test has no dependency on the table parser. -/
+private def testWholeVerdictTable : IO Unit := do
+  let table := include_str "docs/VERDICT_PRIORITY.tsv"
+  let mut rules : Array (String × String × List String × String) := #[]
+  let names := #["vac_both", "vac_left", "vac_right", "pair", "iff", "left_neg", "right_neg", "ab", "ba", "both_dir"]
+  for line in (table.trimAscii.toString.splitOn "\n").drop 1 do
+    let [left, right, bits, expected] := line.splitOn "\t" | throw <| IO.userError s!"Malformed verdict rule: {line}"
+    let required := if bits == "-" then [] else bits.splitOn ","
+    if !required.all names.contains then throw <| IO.userError s!"Unknown certificate in {line}"
+    rules := rules.push (left, right, required, expected)
+  let states := #[SideTruthStatus.unresolved, .refutedFalse, .provedTrue, .vacuousTrue]
+  let mut count := 0
+  for mask in [0:1024] do
+    let bit := fun (i : Nat) => mask.testBit i
+    let present := (names.zipIdx.filter fun (_, i) => bit i).map (·.1)
+    let e : VerdictEvidence := ⟨bit 0, bit 1, bit 2, bit 3, bit 4, bit 5, bit 6, bit 7, bit 8, bit 9⟩
+    for l in states do
+      for r in states do
+        let some (_, _, _, expected) := rules.find? (fun (left, right, required, _) =>
+            (left == "*" || left == l.toCode) && (right == "*" || right == r.toCode) && required.all present.contains)
+          | throw <| IO.userError "Missing verdict rule"
+        let actual := (selectWholeVerdict l r e).toCode
+        if actual != expected then throw <| IO.userError s!"mask={mask} left={l} right={r} expected={expected} got={actual}"
+        count := count + 1
+  assertCond "pure verdict matches all 16384 documented combinations" (count == 16384)
+
+private def testStructuralObservations : TermElabM Unit := do
+  let left := "∀ (n m : Nat), n = m"
+  let right := "∀ b : Bool, b = false"
+  let unequal ← compareStmtStrings left right
+  let some layer := unequal.structuralDiff | throwError "missing structural layer"
+  let some o := layer.observation | throwError "missing object-count observation"
+  assertCond "unaligned object counts retain the two individual telescopes" (
+    o.reason == .objectCountMismatch && o.enumerationExhausted == some true &&
+    o.left.variables.map (·.name) == #["n", "m"] && o.right.variables.size == 1 &&
+    o.right.variables[0]!.type == "Bool" && !o.left.conclusion.isEmpty &&
+    unequal.prettyPrint.contains "结构观察" && layer.leftDecompositionVerified && layer.rightDecompositionVerified)
+  let incompatible ← compareStmtStrings "∀ n : Nat, n = 0" right
+  assertCond "exhausted search distinguishes incompatible types from empty alignment coverage"
+    (incompatible.structuralDiff.any fun d => !d.allAlignmentsComplete &&
+      d.observation.any fun x => x.reason == .noTypeCompatibleMapping && x.enumerationExhausted == some true)
+  let dependent ← compareStmtStrings
+    "∀ (P : Prop) (F : P → Type) (h : P) (x : F h), True"
+    "∀ (Q : Prop) (F : Q → Type) (h : Q) (x : Nat), True"
+  assertCond "proof-dependent variable names its premise and a fallback split stays unchecked"
+    (dependent.structuralDiff.any fun d => !d.leftDecompositionVerified && d.observation.any fun x =>
+      x.reason == .premiseProofDependency && x.left.variables.any (fun b => b.name == "x" && b.proofDependencies.contains "h") &&
+      x.left.premises.any (fun h => h.name == "h" && h.type == "P"))
+  let limited ← compareStmtStrings
+    "∀ {α : Type*} [Add α] (a b c d e : α), True"
+    "∀ {β : Type*} [Mul β] (a b c d e : β), False"
+  assertCond "truncated universe search does not report an exhaustive incompatibility"
+    (limited.structuralDiff.any fun d => d.observation.any fun x =>
+      x.reason == .searchBudgetExhausted && x.enumerationExhausted == some false)
+  let same ← compareStmtStrings left left
+  assertCond "already aligned pairs omit the failure section"
+    (same.structuralDiff.any (fun d => d.aligned && d.observation.isNone) && !same.prettyPrint.contains "结构观察")
+  let early ← compareStmtStrings "False → True" "False"
+  assertCond "vacuity short circuit never claims a failed mapping"
+    (early.structuralDiff.any fun d => d.observation.any fun x =>
+      x.reason == .alignmentNotAttempted && x.enumerationExhausted == none)
+
+private def testSecondPass : TermElabM Unit := do
+  let check (formula source : String) : TermElabM Unit := do
+    let goal ← parsePropString formula
+    let hit ← forallTelescope goal fun xs body => findSatisfyingWitnessPass2Cert xs body
+    assertCond s!"second-pass source {source}"
+      (hit.any fun w => w.fromPass2 && w.pass2Sources.contains source)
+  check "∀ α : Type, True" "type_unit"
+  check "∀ (α : Type) [IsEmpty α], True" "type_empty"
+  check "∀ (α : Type) [Nontrivial α] [Semiring α] [Algebra ℂ α], True" "ast_type"
+  check "∀ n : Nat, n = 2 ^ 10" "equality_premise"
+  check "∀ n : Nat, 2 ^ 10 = n" "equality_premise"
+  let q ← parsePropString "∀ n : Nat, n = 0"
+  let onlyOld ← forallTelescope q fun xs body => findSatisfyingWitnessPass2Cert xs body
+  assertCond "second pass skips a required value already in the frozen pool" onlyOld.isNone
+  let funEq ← parsePropString "∀ f : Nat → Nat, f = Nat.factorial"
+  let ref ← IO.mkRef ({} : Pass2Diag)
+  let factorialHit ← withPass2Diagnostics ref <| forallTelescope funEq fun xs body =>
+    findSatisfyingWitnessPass2Cert xs body
+  let d ← ref.get
+  let selected := match factorialHit with
+    | some w => w.assignments
+    | none => (d.unresolvedAssignments[0]?.map (fun (u : UnresolvedAssignment) => u.assignments)).getD #[]
+  assertCond "function equality submits exactly its required value and accounts for its outcome"
+    (d.leafSent == 1 && d.leafProved + d.leafUnresolved == 1 &&
+     selected.any (fun a => a.value == "Nat.factorial") && d.unresolvedAssignments.size == d.leafUnresolved)
+  assertCond "English implication provenance enum"
+    (toJson TruthSource.derivedFromImplication == Json.str "derived_from_implication")
+
+private def testEvidenceAggregation : TermElabM Unit := do
+  let checkPair (name a b : String) (expected : Verdict) (ls rs : SideTruthStatus)
+      (check : LogicalRelationLayer → StructuralDiffLayer → Bool) : TermElabM Unit := do
+    let result ← compareStmtStrings a b
+    let ok := match result.statementTruth, result.logicalRelation, result.structuralDiff with
+      | some s, some l, some d => s.left.status == ls && s.right.status == rs && check l d
+      | _, _, _ => false
+    assertCond name (ok && result.verdict == expected && result.kernelCert.isSome)
+      (result.prettyPrint ++ toString (toJson result.statementTruth))
+  checkPair "v2 renamed binders" "∀ n : Nat, n = n" "∀ m : Nat, m = m"
+    .equivalent .provedTrue .provedTrue
+    (fun l d => l.equivCert.isSome && l.aImpliesBByTruth && l.bImpliesAByTruth && d.aligned)
+  checkPair "v2 double false with a direct equivalence" "∀ n : Nat, n = 0" "∀ m : Nat, m = 0"
+    .bothFalsified .refutedFalse .refutedFalse
+    (fun l d => l.equivProvedDirectly && l.equivCert.isSome && !d.allAlignmentsRefuted)
+  checkPair "v2 two counterexamples on different types" "∀ n : Nat, n = 0" "∀ b : Bool, b = true"
+    .bothFalsified .refutedFalse .refutedFalse
+    (fun l d => l.aImpliesBByTruth && l.bImpliesAByTruth && !d.allAlignmentsRefuted)
+  checkPair "v2 opposite truth" "True" "False" .leftTrueRightFalse .provedTrue .refutedFalse
+    (fun l d => l.status == "INEQUIVALENT" && l.aImpliesB == "DISPROVED" && d.residual.isSome)
+  elabUserDecl "opaque V2Unresolved : Prop"
+  checkPair "v2 single vacuity" "False → True" "V2Unresolved" .vacuousLeft .vacuousTrue .unresolved
+    (fun l d => l.status == "VACUOUS_LEFT" && l.bImpliesAByTruth && !d.allAlignmentsRefuted)
+  elabUserDecl "opaque V2Other : Prop"
+  checkPair "v2 one certified direction" "V2Unresolved ∧ V2Other" "V2Unresolved"
+    .impliesLeftOnly .unresolved .unresolved
+    (fun l d => l.aImpliesBProvedDirectly && l.bImpliesA == "UNPROVED" && d.residual.isSome)
+  let different ← compareStmtStrings "∀ n : Nat, n > 0 → n + 1 > 0" "∀ n : Nat, n + 1 > 0"
+  let okDiff := match different.statementTruth, different.logicalRelation, different.structuralDiff with
+    | some s, some l, some d =>
+      s.left.status == .provedTrue && s.right.status == .provedTrue &&
+      l.aImpliesBByTruth && l.bImpliesAByTruth && d.aligned &&
+      d.componentDiff.any (fun c => c.domainRelation != "equivalent") &&
+      different.verdict == (if l.equivProvedDirectly then .equivalent else .bothTrue)
+    | _, _, _ => false
+  assertCond "v2 both true with different domains" okDiff different.prettyPrint
+
+  -- Supply just the certified premises. The target-side sanity report stays open.
+  let emptySide : SanityReport := {
+    numBinders := 0, numHypotheses := 0, isVacuous := false
+    isAntiValidOnDomain := false, hasRedundantHyp := false, truthStatus := .contingentOrOpen }
+  for t in #[true, false] do
+    let atom : Expr := if t then Lean.mkConst ``True else Lean.mkConst ``False
+    let idp ← withLocalDeclD `x atom fun x => mkLambdaFVars #[x] x
+    let some imp ← mkKernelCert "direct" (← mkArrow atom atom) idp | throwError "identity proof failed"
+    let sideGoal := if t then atom else mkApp (mkConst ``Not) atom
+    let sideProof : Expr := if t then Lean.mkConst ``True.intro else idp
+    let some cert ← mkKernelCert "standalone" sideGoal sideProof | throwError "side proof failed"
+    let status := if t then StmtTruthStatus.provedTrue "given" else StmtTruthStatus.refutedFalse "given"
+    let known := { emptySide with truthCert := some cert, truthStatus := status }
+    for reverse in #[false, true] do
+      let knownLeft := t != reverse
+      let direction := if reverse then Verdict.impliesRightOnly else .impliesLeftOnly
+      let r ← summarizeWholeFacts atom atom (if knownLeft then known else emptySide)
+        (if knownLeft then emptySide else known) #[⟨direction, imp, none, none⟩]
+      let inferred := if knownLeft then r.truth.right else r.truth.left
+      assertCond "v2 checked propagation in either direction"
+        (inferred.source == some .derivedFromImplication && inferred.witness.isNone && inferred.assignments.isEmpty &&
+         inferred.certificate.isSome && r.certificate.isSome && r.universeMismatchInferences == 0 && r.verdict == (if t then .bothTrue else .bothFalsified))
+
+  -- The two implications below specialize their premises independently.
+  let u := Level.param `uV2
+  let v := Level.param `vV2
+  let family (level : Level) := Expr.forallE `α (mkSort (.succ level)) (Lean.mkConst ``True) .default
+  let ax := family u
+  let bx := family v
+  let atZero := family .zero
+  let mkDirection (target : Expr) (tag : Verdict) : MetaM WholeFinding := do
+    let g ← mkArrow atZero target
+    let p ← withLocalDeclD `h atZero fun h =>
+      withLocalDeclD `α target.bindingDomain! fun x => mkLambdaFVars #[h, x] (Lean.mkConst ``True.intro)
+    let some c ← verifyVerdictCert ax bx tag "scoped_imp" g p | throwError "direction not certified"
+    return ⟨tag, c, none, none⟩
+  let f ← mkDirection bx .impliesLeftOnly
+  let b ← mkDirection ax .impliesRightOnly
+  let sf ← summarizeWholeFacts ax bx emptySide emptySide #[f, b]
+  let sr ← summarizeWholeFacts ax bx emptySide emptySide #[b, f]
+  assertCond "v2 scoped directions survive reordering without a full-scope Iff"
+    (sf.universeMismatchInferences == 1 && sr.universeMismatchInferences == 1 &&
+     sf.verdict == .bothDirections && sf.iffCert.isNone && sf.certificate.isSome &&
+     sf.forward.isSome && sf.backward.isSome && sf.verdict == sr.verdict &&
+     toJson sf.certificate == toJson sr.certificate && toJson sf.truth == toJson sr.truth)
 
 unsafe def main : IO UInt32 := do
   IO.println "=== Running lean-stat-diff v2.1 Two-Layer Sync-Kernel & Axiom-Whitelist Test Suite ==="
+  testWholeVerdictTable
   runTestElab do
+    testSecondPass
+    testStructuralObservations
+    testEvidenceAggregation
     -- 1. First-order existential-universal refutation + kernelCert
     let r1 ← compareStmtStrings "∀ x : Nat, ∃ y : Nat, y > x" "∃ y : Nat, ∀ x : Nat, y > x"
     assertCond "1. Quantifier order (∃y ∀x falsified + kernelCert)"
@@ -78,7 +259,8 @@ unsafe def main : IO UInt32 := do
       "∀ {R : Type*} [CommRing R] [IsDomain R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
       "∀ {R : Type*} [Field R] (a b : R), a * b = 0 → a = 0 ∨ b = 0"
     assertCond "4. [CommRing R] [IsDomain R] → [Field R] literal one-way imp + kernelCert"
-      (r4.verdict == .impliesLeftOnly && r4.kernelCert.isSome)
+      (r4.verdict == .bothTrue && r4.kernelCert.isSome &&
+       r4.logicalRelation.any (fun l => l.aImpliesBCert.isSome && l.bImpliesAByTruth))
       s!"got {r4.verdict} ({r4.explanation}), cert={r4.kernelCert.isSome}"
 
     -- 5. Dynamic getEqnsFor? on Complex.normSq vs re^2 + im^2 equivalence
@@ -190,7 +372,10 @@ unsafe def main : IO UInt32 := do
       "∀ x y : Int, x + y = 1000 → 2 * x + 2 * y = 2000"
       "∀ x y : Int, x = 500 ∧ y = 500 → 2 * x + 2 * y = 2000"
     assertCond "17. AST linear-constraint witness synthesis + Layer 2 leftBroaderDomain"
-      (r17.verdict == .impliesLeftOnly && r17.contractRel == .leftBroaderDomain &&
+      (r17.verdict == .bothTrue &&
+       r17.statementTruth.any (fun s => s.left.status == .provedTrue && s.right.status == .provedTrue) &&
+       r17.logicalRelation.any (fun l => l.aImpliesBCert.isSome && l.bImpliesAByTruth) &&
+       r17.contractRel == .leftBroaderDomain &&
        r17.contractCert.isSome && !r17.witnesses.isEmpty && r17.kernelCert.isSome)
       s!"got {r17.verdict}, crel={r17.contractRel}, witnesses={r17.witnesses}, cert={r17.kernelCert.isSome}"
 
@@ -496,8 +681,8 @@ unsafe def main : IO UInt32 := do
       "∀ n : ℕ, n = n"
       "∀ x : ℤ, x + 0 = x"
     let ok39True :=
-      r39TruePair.verdict == .unknown &&
-      r39TruePair.method == "both-provably-true-unaligned" &&
+      r39TruePair.verdict == .bothTrue &&
+      r39TruePair.method == "both-proved-true" &&
       match r39TruePair.overallRelationV1 with
       | some ov =>
         ov.status == "TRIVIALLY_EQUIVALENT_BOTH_TRUE" &&
@@ -524,7 +709,7 @@ unsafe def main : IO UInt32 := do
       r39OneFalse.verdict == .rightFalsified &&
       match r39OneFalse.overallRelationV1 with
       | some ov =>
-        ov.status == "NEITHER_PROVED" &&
+        ov.status == "RIGHT_FALSIFIED" && ov.certificate.isSome &&
         ov.bImpliesA == "PROVED_TRIVIALLY" &&
         ov.aImpliesB == "UNPROVED"
       | none => false
@@ -863,8 +1048,14 @@ unsafe def main : IO UInt32 := do
       r45_u_vs_v.verdict == .equivalent && certParamsOk r45_u_vs_v #[`u] &&
       r45_decl.verdict == .equivalent && certParamsOk r45_decl #[`u]
     let ok45b :=
-      r45_indep.verdict != .equivalent && r45_indep.verdict == .impliesLeftOnly && r45_indep.levelSpecializedEquiv &&
-      r45_succ.verdict != .equivalent && r45_succ.verdict == .leftFalsified && r45_succ.kernelCert.isSome &&
+      r45_indep.verdict == .bothFalsified && r45_indep.kernelCert.isSome &&
+      r45_indep.levelSpecializedEquivCert.isSome &&
+      (r45_indep.logicalRelation.any fun l => l.aImpliesBProvedDirectly && l.aImpliesBCert.isSome) &&
+      (r45_indep.statementTruth.any fun s => s.left.assignments.any (fun a => a.value == "Empty") &&
+        s.right.assignments.any (fun a => a.value == "Empty")) &&
+      r45_succ.verdict == .bothFalsified && r45_succ.kernelCert.isSome &&
+      ((r45_succ.statementTruth.map fun s => s.left.status == .refutedFalse &&
+        s.right.source == some .derivedFromImplication && s.right.certificate.isSome && s.right.assignments.isEmpty).getD false) &&
       r45_max.verdict == .equivalent && certParamsOk r45_max #[`u, `v] &&
       r45_swapped.verdict == .equivalent && r45_swapped.kernelCert.isSome &&
       ((r45_swapped.kernelCert.map (·.levelParams.size == 2)).getD false) &&
@@ -967,13 +1158,13 @@ unsafe def main : IO UInt32 := do
       r47_aq.verdict == .vacuousLeft && r47_aq.leftSanity.isVacuous && r47_aq.kernelCert.isSome &&
       match r47_aq.overallRelationV1 with
       | some ov =>
-        ov.status == "NEITHER_PROVED" && ov.aImpliesB == "UNPROVED" && ov.bImpliesA == "PROVED_TRIVIALLY" && ov.certificate.isNone
+        ov.status == "VACUOUS_LEFT" && ov.aImpliesB == "UNPROVED" && ov.bImpliesA == "PROVED_TRIVIALLY" && ov.certificate.isSome
       | none => false
     let ok47_qa :=
       r47_qa.verdict == .vacuousRight && r47_qa.rightSanity.isVacuous && r47_qa.kernelCert.isSome &&
       match r47_qa.overallRelationV1 with
       | some ov =>
-        ov.status == "NEITHER_PROVED" && ov.aImpliesB == "PROVED_TRIVIALLY" && ov.bImpliesA == "UNPROVED" && ov.certificate.isNone
+        ov.status == "VACUOUS_RIGHT" && ov.aImpliesB == "PROVED_TRIVIALLY" && ov.bImpliesA == "UNPROVED" && ov.certificate.isSome
       | none => false
 
     let mkBatch47 (sid l r : String) : TermElabM BatchEvalRecord :=
@@ -999,8 +1190,8 @@ unsafe def main : IO UInt32 := do
       isVerifiedProvedInequivRecord b47_fa && b47_fa.overallStatus == some "INEQUIVALENT" && b47_fa.hasOverallCert &&
       !isVerifiedProvedInequivRecord b47_at && b47_at.overallStatus == some "TRIVIALLY_EQUIVALENT_BOTH_TRUE" && b47_at.hasOverallCert &&
       !isVerifiedProvedInequivRecord b47_ta && b47_ta.overallStatus == some "TRIVIALLY_EQUIVALENT_BOTH_TRUE" && b47_ta.hasOverallCert &&
-      !isVerifiedProvedInequivRecord b47_aq && b47_aq.overallStatus == some "NEITHER_PROVED" && !b47_aq.hasOverallCert &&
-      !isVerifiedProvedInequivRecord b47_qa && b47_qa.overallStatus == some "NEITHER_PROVED" && !b47_qa.hasOverallCert &&
+      !isVerifiedProvedInequivRecord b47_aq && b47_aq.overallStatus == some "VACUOUS_LEFT" && b47_aq.hasOverallCert &&
+      !isVerifiedProvedInequivRecord b47_qa && b47_qa.overallStatus == some "VACUOUS_RIGHT" && b47_qa.hasOverallCert &&
       !isVerifiedProvedInequivRecord b47_legacy
     assertCond "47. Backlog #5 single-side vacuity builds truth proof & verified overall relation without inflating Proved-Ineq"
       (ok47_af && ok47_fa && ok47_at && ok47_ta && ok47_aq && ok47_qa && ok47_batch)
@@ -1184,5 +1375,9 @@ unsafe def main : IO UInt32 := do
       (ok51_auto && ok51_unused && ok51_trig && ok51_euc)
       s!"auto=({ok51_auto},{repr rec51_auto.refElaborated},{repr rec51_auto.predElaborated}), unused=({ok51_unused},{repr rec51_ut.refElaborated}), trig=({ok51_trig},{repr rec51_ut.predElaborated}), euc=({ok51_euc},{repr rec51_euc.refElaborated},{repr rec51_euc.predElaborated})"
 
-  IO.println "All 51 v2.2 rule-table & synchronous-kernel-certified tests passed!"
+  let failures ← failedChecks.get
+  if failures > 0 then
+    IO.eprintln s!"{failures} checks failed"
+    return 1
+  IO.println "All legacy and v2 evidence checks passed."
   return 0

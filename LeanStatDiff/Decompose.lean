@@ -108,8 +108,8 @@ Direct proof-producing contract decomposition (`Zero-TCB` helper):
 Converts `s : Prop` into `(contractForm, prfIff : s ↔ contractForm)` where
 `contractForm = ∀ bindersInOrder, preExpr → concExpr`, verified directly via `verifyInKernel` (`Lean.addDecl`).
 -/
-def proveContractDecomp (s : Expr) : MetaM (Expr × Expr) := do
-  let res? ← tryCatchRuntimeEx
+def checkedContractDecomp? (s : Expr) : MetaM (Option (Expr × Expr)) :=
+  tryCatchRuntimeEx
     (forallTelescope s fun fvars body => do
       let v ← buildDecomposedView fvars body
       if v.hasDepProofFVar then
@@ -154,7 +154,9 @@ def proveContractDecomp (s : Expr) : MetaM (Expr × Expr) := do
         return some (contractForm, prf)
       return none)
     (fun _ => return none)
-  match res? with
+/-- Keep the original proof-producing API and its reflexive fallback for inference. -/
+def proveContractDecomp (s : Expr) : MetaM (Expr × Expr) := do
+  match ← checkedContractDecomp? s with
   | some pair => return pair
   | none => return (s, mkApp (mkConst ``Iff.refl) s)
 
@@ -697,13 +699,18 @@ def discoverBinderLevelSubsts (s1 s2 : Expr) (allowLevelSpecialization : Bool :=
     MetaM (Array (Expr × Expr × LevelAlignKind)) := do
   return (← discoverBinderLevelSubstsWithStatus s1 s2 allowLevelSpecialization).1
 
+structure AlignmentEnumeration (α : Type) where
+  outcomes : Array α
+  foundCandidate : Bool
+  exhausted : Bool
+
 /--
 Enumerate type-pruned aligned candidates inside fresh, isolated telescopes for each binder-induced
 universe substitution `(s1Eff, s2Eff, LevelAlignKind)`. `onSubst` returns `(items, shouldStop)`.
 -/
-def forEachLevelAlignedCandidates (s1 s2 : Expr) (allowLevelSpecialization : Bool)
+def enumerateLevelAlignedCandidates (s1 s2 : Expr) (allowLevelSpecialization : Bool)
     (onSubst : Array AlignedCandidate → Bool → TermElabM (Array α × Bool)) :
-    TermElabM (Array α × Bool) := do
+    TermElabM (AlignmentEnumeration α) := do
   let (substs, substTruncated) ← discoverBinderLevelSubstsWithStatus s1 s2 allowLevelSpecialization
   let mut allOut : Array α := #[]
   let mut anyNonEmpty := false
@@ -744,8 +751,15 @@ def forEachLevelAlignedCandidates (s1 s2 : Expr) (allowLevelSpecialization : Boo
     if shouldStop then
       if idx < substs.size then
         anyTruncated := true
-      return (allOut, anyNonEmpty && !anyTruncated)
-  return (allOut, anyNonEmpty && !anyTruncated)
+      return ⟨allOut, anyNonEmpty, !anyTruncated⟩
+  return ⟨allOut, anyNonEmpty, !anyTruncated⟩
+
+/-- Compatibility projection: an empty result has never counted as complete alignment coverage. -/
+def forEachLevelAlignedCandidates (s1 s2 : Expr) (allowLevelSpecialization : Bool)
+    (onSubst : Array AlignedCandidate → Bool → TermElabM (Array α × Bool)) :
+    TermElabM (Array α × Bool) := do
+  let e ← enumerateLevelAlignedCandidates s1 s2 allowLevelSpecialization onSubst
+  return (e.outcomes, e.foundCandidate && e.exhausted)
 
 /--
 Produce dependent-type-pruned valid binder alignments inside `S₁` and `S₂` telescopes (up to 24 alignments),
@@ -776,6 +790,37 @@ def withAlignedCandidates (s1 s2 : Expr)
         let cands ← candsRef.get
         let allComplete := !(← truncatedRef.get) && !cands.isEmpty
         act v1 v2 cands allComplete
+
+/-- Format while telescope locals are still in scope. Keep original proof binders
+(including a named conjunction) so dependencies point to identifiable premises. -/
+def observeStatementStructure (s : Expr) : MetaM ObservedStatement := do
+  forallTelescope s fun fvars body => do
+    let view ← buildDecomposedView fvars body
+    let nameOf := fun (fv : Expr) => do return toString (← ppExpr fv)
+    let dependencies := fun (e : Expr) => (view.hypVars.filter fun h => e.containsFVar h.fvarId!).mapM nameOf
+    let binder := fun (fv : Expr) => do
+      let t ← inferType fv
+      pure ({ name := ← nameOf fv, type := toString (← ppExpr t), proofDependencies := ← dependencies t } : ObservedBinder)
+    return {
+      variables := ← view.objVars.mapM binder
+      instances := ← view.instVars.mapM binder
+      premises := ← view.hypVars.mapM binder
+      conclusion := toString (← ppExpr body)
+      conclusionProofDependencies := ← dependencies body
+    }
+
+def classifyAlignmentObservation (l r : ObservedStatement) (exhausted : Option Bool) :
+    AlignmentObservationReason :=
+  match exhausted with
+  | none => .alignmentNotAttempted
+  | some false => .searchBudgetExhausted
+  | some true =>
+    let dependent := fun (s : ObservedStatement) =>
+      !s.conclusionProofDependencies.isEmpty ||
+      (s.variables ++ s.instances ++ s.premises).any fun v => !v.proofDependencies.isEmpty
+    if l.variables.size != r.variables.size then .objectCountMismatch
+    else if dependent l || dependent r then .premiseProofDependency
+    else .noTypeCompatibleMapping
 
 private def binderInfoToKindStr : BinderInfo → String
   | .default => "explicit"
