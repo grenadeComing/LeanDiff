@@ -11,9 +11,24 @@ Given any two Lean 4 statements `S₁` and `S₂` in a shared import context, ex
 
 ---
 
-## Frozen v2
+## What's new in v2
 
-The v2 release adds evidence-based verdicts, second-pass counterexamples and side-by-side observations for unaligned statements. Its acceptance suite covers 40 single-statement cases, 22 residual cases and 200 validation pairs. The full benchmark tables below report frozen-v1. [Acceptance reports](docs/releases/frozen-v2/README.md) · [GCP reproduction guide](docs/releases/frozen-v2/GCP.md) · [Output field migration](docs/releases/frozen-v2/fields.md)
+- **Consistent verdicts.** LeanDiff now collects every kernel-checked fact
+  first and derives the verdict from them. Pairs where both statements are
+  false are reported as such, not just as "equivalent".
+- **Three-layer output.** Each result reports (1) whether each statement is
+  true, false, or vacuous, (2) the logical relation between the two, and
+  (3) where they differ, with the source of every conclusion marked.
+- **Stronger counterexample search.** Generic boundary values (0, ⊥, ∅),
+  the types `Unit` and `Empty`, types taken from the statement itself, and
+  substitution from equality premises.
+- **Report for unaligned pairs.** When two statements cannot be aligned,
+  LeanDiff lists each side's variables, premises, and conclusion and states
+  why alignment failed, without making a judgment.
+
+The previous version is available at the `frozen-v1` tag.
+
+The v2 acceptance suite covers 40 single-statement cases, 22 residual cases and 200 validation pairs. The full benchmark tables below report frozen-v1. [Acceptance reports](docs/releases/frozen-v2/README.md) · [GCP reproduction guide](docs/releases/frozen-v2/GCP.md) · [Output field migration](docs/releases/frozen-v2/fields.md)
 
 ## Why LeanDiff?
 
