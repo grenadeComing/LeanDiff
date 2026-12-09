@@ -41,8 +41,11 @@ def has_evidence(record, cert_key, presence_key):
 
 
 def code(value):
-    # One logical line even when Lean's pretty printer wrapped a theorem.
-    text = " ".join(str(value).split())
+    # Fold pretty-printer line breaks in math, but preserve literal and quoted-name whitespace.
+    text = str(value)
+    if not any(marker in text for marker in ('"', "«", "--", "/-")):
+        text = re.sub(r"\n[ \t]*", " ", text)
+    text = re.sub(r"[\u3400-\u9fff]", lambda m: f"\\u{ord(m[0]):04x}", text)
     ticks = chr(96) * (1 + max((len(x) for x in re.findall(chr(96) + "+", text)), default=0))
     padding = " " if text.startswith(chr(96)) or text.endswith(chr(96)) else ""
     return ticks + padding + text + padding + ticks
@@ -77,8 +80,11 @@ class Block:
     evidence: bool = False
     details: dict = field(default_factory=dict)
 
-    def fact(self, text, origin="found directly"):
-        self.lines.append(f"{text}  {CHECKED}  ({origin})")
+    search_scope: str = "search exhaustion unreported"
+
+    def fact(self, text, origin="found directly", scope=None):
+        coverage = scope or self.search_scope
+        self.lines.append(f"{text}  {CHECKED}  ({origin}; {coverage})")
         self.evidence = True
 
     def note(self, text):
@@ -177,7 +183,9 @@ def truth(r):
         if status == "REFUTED_FALSE":
             value = assignment(side.get("assignments"), side.get("witness") or r.get(f"s{i}_refute_witness"))
             text += "; counterexample: " + value if value else "; no concrete assignment recorded"
-        b.fact(f"{name}: {text}", origin(side))
+        method = origin(side)
+        scope = "no further search needed for this inference" if method == "derived from an implication" else None
+        b.fact(f"{name}: {text}", method, scope)
     return b
 
 
@@ -212,9 +220,10 @@ def relation(r):
         if because:
             scope = specialization(r)
             qualifier = " as a statement about universal validity" if scope else ""
-            b.fact(arrow + " holds trivially because " + because + qualifier + scope, "from checked truth values")
+            b.fact(arrow + " holds trivially because " + because + qualifier + scope, "from checked truth values",
+                   "no further search needed")
         if l.get(key) == "DISPROVED" and states[src] in true and states[dst] == "REFUTED_FALSE":
-            b.fact(arrow + " disproved" + specialization(r), "from checked truth values")
+            b.fact(arrow + " disproved" + specialization(r), "from checked truth values", "no further search needed")
         elif not (direct or because):
             b.note(arrow + " open (no proof found within budget)")
     restricted = r.get("level_specialized_equiv") and has_evidence(
@@ -344,7 +353,8 @@ def difference(r):
     if not s.get("aligned"):
         b.note(unavailable(s))
     else:
-        b.note("Matching search: " + completeness(s) + ".")
+        b.search_scope = completeness(s)
+        b.note("Matching search: " + b.search_scope + ".")
         summary = s.get("component_diff") or s.get("contract_rel") in RELATIONS
         if not matches and summary:
             components(b, {"components": s.get("component_diff"), "relation": s.get("contract_rel"),

@@ -102,7 +102,7 @@ class ReportTest(unittest.TestCase):
 
     def test_difference(self):
         out = only(EXAMPLE, "difference")
-        self.assertIn("truncated", out)
+        self.assertIn("matching search truncated at its budget", next(line for line in out.splitlines() if "Separation witness" in line))
         self.assertIn("decomposition did not pass", out)
         self.assertIn("holds in A, fails in B", out)
         self.assertNotIn("Matching 1 is refuted", out)
@@ -165,6 +165,17 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(len(out.splitlines()), 1)
             self.assertNotIn(status, out)
             self.assertNotIn(CHECKED, out)
+
+    def test_opaque_lean_terms_keep_identifiers_and_literal_whitespace(self):
+        r = copy.deepcopy(EXAMPLE)
+        value = 'left_inv 名 = "a  b"'
+        r["structuralDiff"]["residual"]["residualStmt"] = value
+        text = only(r, "residual")
+        self.assertIn('left_inv', text)
+        self.assertIn('"a  b"', text)
+        self.assertIn(r"\u540d", text)
+        self.assertNotIn("名", text)
+        self.assertEqual(r["structuralDiff"]["residual"]["residualStmt"], value)
 
     def test_verbose_and_selection(self):
         self.assertNotIn("example_proof", render(EXAMPLE))
