@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SECTIONS = ("verdict", "truth", "relation", "difference", "residual", "structure")
-CHECKED = "[kernel-checked]"
-DESCRIPTION = "[description, not a proof]"
+MARK = "✓"
+LEGEND = "✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions."
+COMPACT_LEGEND = "✓ = checked by the Lean kernel."
 SIDES = (("left", "A"), ("right", "B"))
 OPEN = "undecided (none found within budget)"
 
@@ -29,15 +30,8 @@ def normalize(value):
 
 
 def verified(cert):
-    return isinstance(cert, dict) and cert.get("kernel_verified") is True
-
-
-def has_evidence(record, cert_key, presence_key):
-    # The batch projection sometimes exports just a checked-certificate presence bit.
-    cert = record.get(cert_key)
-    if cert is not None:
-        return verified(cert)
-    return record.get(presence_key) is True
+    return (isinstance(cert, dict) and cert.get("kernel_verified") is True
+            and bool(cert.get("cert_kind")) and bool(cert.get("theorem_type")))
 
 
 def code(value):
@@ -52,7 +46,7 @@ def code(value):
 
 
 def prose(value):
-    text = str(value or "").replace("S₁", "A").replace("S₂", "B")
+    text = str(value or "").replace("S₁", "A").replace("S₂", "B").replace(MARK, "")
     text = re.sub(r"\b(left|reference)\b", "A", text, flags=re.I)
     text = re.sub(r"\b(right|candidate)\b", "B", text, flags=re.I)
     text = re.sub(r"\[pass2[^]]*\]", "", text, flags=re.I)
@@ -74,384 +68,473 @@ def assignment(items, label=None):
 
 
 @dataclass
+class Line:
+    text: str
+    proofs: tuple = ()
+    attached: bool = False   # A formula or assignment cited by a checked finding.
+    context: bool = False    # A limitation that qualifies this particular finding.
+
+
+@dataclass
 class Block:
     title: str
     lines: list = field(default_factory=list)
-    evidence: bool = False
     details: dict = field(default_factory=dict)
 
-    search_scope: str = "search exhaustion unreported"
-
-    def fact(self, text, origin="found directly", scope=None):
-        coverage = scope or self.search_scope
-        self.lines.append(f"{text}  {CHECKED}  ({origin}; {coverage})")
-        self.evidence = True
+    def claim(self, text, *proofs):
+        if not proofs or not all(verified(p) for p in proofs):
+            raise ValueError("a marked finding requires its recorded certificates")
+        self.lines.append(Line(text, tuple(proofs)))
 
     def note(self, text):
-        self.lines.append(f"{text}  {DESCRIPTION}")
+        self.lines.append(Line(text))
 
-    def format(self, verbose):
-        lines = list(self.lines)
-        if verbose and self.details:
-            lines.append("Recorded fields (normalized keys; original certificate text):")
-            lines.append(json.dumps(self.details, ensure_ascii=False, sort_keys=True, indent=2))
-        if self.title == "Verdict":
-            return "Verdict: " + "\n".join(lines)
-        return self.title + "\n" + "\n".join("  " + line for line in lines)
+    def evidence(self):
+        return any(line.proofs for line in self.lines)
+
+
+def first_cert(*items):
+    return next((p for p in items if verified(p)), None)
+
+
+def side_cert(side):
+    return first_cert(side.get("certificate"), side.get("vacuity_certificate"))
 
 
 def sides(r):
-    truth = r.get("statement_truth") or {}
-    return [truth.get(key) or {} for key, _ in SIDES]
+    t = r.get("statement_truth") or {}
+    return [t.get(k) or {} for k, _ in SIDES]
 
 
-def attested(side):
-    return has_evidence(side, "certificate", "has_cert")
+def scope_note(side):
+    return " at the certified universe specialization" if side.get("universe_specialized") else ""
 
 
-def specialization(r):
-    scoped = [name for side, (_, name) in zip(sides(r), SIDES) if side.get("universe_specialized")]
-    return " (universe-specialized evidence for " + " and ".join(scoped) + ")" if scoped else ""
-
-
-def origin(side):
-    return {"derived_from_implication": "derived from an implication",
-            "whole_statement": "found directly in a whole-statement certificate",
-            "standalone": "found directly", "vacuity": "found directly"}.get(
-                side.get("source"), "provenance unreported")
-
-
-VERDICTS = {
-    "EQUIVALENT": "A ↔ B proved",
-    "LEFT_TRUE_RIGHT_FALSE": "A is true and B is false",
-    "RIGHT_TRUE_LEFT_FALSE": "A is false and B is true",
-    "BOTH_DIRECTIONS_PROVED": "A → B and B → A proved within their respective universe scopes",
-    "BOTH_TRUE": "both statements are true", "BOTH_FALSIFIED": "both statements are false",
-    "LEFT_FALSIFIED": "A is false", "RIGHT_FALSIFIED": "B is false",
-    "VACUOUS_LEFT": "A is vacuously true", "VACUOUS_RIGHT": "B is vacuously true",
-    "VACUOUS_BOTH": "both statements are vacuously true",
-    "IMPLIES_LEFT_ONLY": "A → B proved; B → A open",
-    "IMPLIES_RIGHT_ONLY": "B → A proved; A → B open",
-}
-
-
-def verdict(r):
-    b = Block("Verdict")
-    tag = r.get("verdict")
-    kernel = r.get("kernel_cert") or {}
-    b.details = {"verdict": tag, "method": r.get("method"),
-                 "cert_kind": kernel.get("cert_kind") or r.get("cert_kind")}
-    logical = r.get("logical_relation") or {}
-    if logical.get("certificate") and has_evidence(r, "kernel_cert", "has_cert"):
-        b.details["logical_summary_certificate"] = logical["certificate"]
-        if kernel and kernel.get("theorem_type") != logical["certificate"].get("theorem_type"):
-            b.details["verdict_certificate"] = kernel
-    elif kernel:
-        b.details["verdict_certificate"] = kernel
-    if tag not in VERDICTS or not has_evidence(r, "kernel_cert", "has_cert"):
-        b.note("undecided (no whole-statement verdict certified within budget)")
-        return b
-    a, other = sides(r)
-    provenance = "found directly"
-    if tag in ("LEFT_FALSIFIED", "RIGHT_FALSIFIED"):
-        provenance = origin(a if tag.startswith("LEFT") else other)
-    elif tag in ("BOTH_TRUE", "BOTH_FALSIFIED", "LEFT_TRUE_RIGHT_FALSE", "RIGHT_TRUE_LEFT_FALSE"):
-        provenance = ", ".join(name + " " + origin(side) for (_, name), side in zip(SIDES, (a, other)))
-    scope = specialization(r) if tag in ("BOTH_FALSIFIED", "LEFT_TRUE_RIGHT_FALSE",
-                                         "RIGHT_TRUE_LEFT_FALSE", "LEFT_FALSIFIED", "RIGHT_FALSIFIED") else ""
-    if tag in ("IMPLIES_LEFT_ONLY", "IMPLIES_RIGHT_ONLY"):
-        kind = (r.get("kernel_cert") or {}).get("cert_kind") or r.get("cert_kind")
-        direction = "A → B" if tag == "IMPLIES_LEFT_ONLY" else "B → A"
-        premise_scope = " (universe-specialized premise)" if kind == "one_way_level_specialized_imp" else ""
-        provenance = f"found directly for {direction}{premise_scope}; no reverse proof found within budget"
-    b.fact(VERDICTS[tag] + scope, provenance)
-    return b
+def source_note(side):
+    return " (derived from an implication)" if side.get("source") == "derived_from_implication" else ""
 
 
 def truth(r):
-    b = Block("Each statement")
-    b.details = r.get("statement_truth") or {}
-    for i, (side, (_, name)) in enumerate(zip(sides(r), SIDES), 1):
-        status = side.get("status")
-        if not attested(side) or status not in ("VACUOUS_TRUE", "PROVED_TRUE", "REFUTED_FALSE"):
-            b.note(f"{name}: {OPEN}" if side else f"{name}: undecided (truth evidence unavailable)")
+    block = Block("Each statement", details=r.get("statement_truth") or {})
+    for i, ((_, name), side) in enumerate(zip(SIDES, sides(r)), 1):
+        state = side.get("status")
+        cert = side_cert(side)
+        if state == "VACUOUS_TRUE":
+            cert = first_cert(side.get("vacuity_certificate"))
+        if not cert or state not in ("PROVED_TRUE", "REFUTED_FALSE", "VACUOUS_TRUE"):
+            block.note(f"{name}  " + (OPEN if side else "undecided (truth search unreported)"))
             continue
-        text = {"VACUOUS_TRUE": "vacuously true (the premises cannot hold together)",
-                "PROVED_TRUE": "true", "REFUTED_FALSE": "false"}[status]
-        if side.get("universe_specialized"):
-            text += " at the certified universe specialization"
-        if status == "REFUTED_FALSE":
-            value = assignment(side.get("assignments"), side.get("witness") or r.get(f"s{i}_refute_witness"))
-            text += "; counterexample: " + value if value else "; no concrete assignment recorded"
-        method = origin(side)
-        scope = "no further search needed for this inference" if method == "derived from an implication" else None
-        b.fact(f"{name}: {text}", method, scope)
-    return b
+        word = {"PROVED_TRUE": "true", "REFUTED_FALSE": "false",
+                "VACUOUS_TRUE": "vacuously true (its premises cannot hold together)"}[state]
+        witness = ""
+        if state == "REFUTED_FALSE":
+            witness = assignment(side.get("assignments"), side.get("witness") or r.get(f"s{i}_refute_witness"))
+        text = f"{name}  {word}" + scope_note(side) + source_note(side)
+        if witness:
+            text += " — counterexample: " + witness
+        block.claim(text, cert)
+    return block
 
 
 def relation(r):
     l = r.get("logical_relation") or {}
     b = Block("Relation", details=dict(l))
     if not l:
-        b.note("Undecided: logical relation evidence unavailable.")
+        b.note("Undecided: no logical relation recorded.")
         return b
     a, other = sides(r)
-    states = [s.get("status") if attested(s) else None for s in (a, other)]
-    true = {"PROVED_TRUE", "VACUOUS_TRUE"}
+    states = [side.get("status") if side_cert(side) else None for side in (a, other)]
+    both_true = all(x in ("VACUOUS_TRUE", "PROVED_TRUE") for x in states)
+    both_false = states == ["REFUTED_FALSE", "REFUTED_FALSE"]
+    cert_iff = first_cert(l.get("equiv_cert"))
+    trivial_pair = (both_true or both_false) and l.get("a_implies_b_by_truth") and l.get("b_implies_a_by_truth")
+    if trivial_pair:
+        reason = "true" if both_true else "false"
+        scope = " as universal statements" if any(s.get("universe_specialized") for s in (a, other)) else ""
+        # These flags report a logical consequence. They are not an Iff certificate.
+        b.note(f"A ↔ B holds trivially because both are {reason}{scope}.")
     for key, arrow, src, dst, names in (("a_implies_b", "A → B", 0, 1, ("A", "B")),
                                         ("b_implies_a", "B → A", 1, 0, ("B", "A"))):
-        direct = verified(l.get(key + "_cert"))
-        trivial = l.get(key + "_by_truth") is True
-        because = ""
-        if trivial:
-            if all(x in true for x in states):
-                because = "both are true"
-            elif states == ["REFUTED_FALSE"] * 2:
-                because = "both are false"
-            elif states[src] == "REFUTED_FALSE":
-                because = names[0] + " is false"
-            elif states[dst] in true:
-                because = names[1] + " is true"
-        if direct:
-            scope = " within its certified universe scope" if r.get("verdict") == "BOTH_DIRECTIONS_PROVED" else ""
-            if l[key + "_cert"].get("cert_kind") == "one_way_level_specialized_imp":
-                scope = " with a universe-specialized premise"
-            b.fact(arrow + " proved" + scope)
-        if because:
-            scope = specialization(r)
-            qualifier = " as a statement about universal validity" if scope else ""
-            b.fact(arrow + " holds trivially because " + because + qualifier + scope, "from checked truth values",
-                   "no further search needed")
-        if l.get(key) == "DISPROVED" and states[src] in true and states[dst] == "REFUTED_FALSE":
-            b.fact(arrow + " disproved" + specialization(r), "from checked truth values", "no further search needed")
-        elif not (direct or because):
-            b.note(arrow + " open (no proof found within budget)")
-    restricted = r.get("level_specialized_equiv") and has_evidence(
-        r, "level_specialized_equiv_cert", "has_level_specialized_equiv_cert")
-    if verified(l.get("equiv_cert")):
-        b.fact("A ↔ B proved directly")
-    elif restricted:
-        b.note("No direct proof of A ↔ B at general universes found within budget.")
+        cert = first_cert(l.get(key + "_cert"))
+        reason = ""
+        if l.get(key + "_by_truth") and not trivial_pair:
+            if states[src] == "REFUTED_FALSE":
+                reason = names[0] + " is false" + scope_note((a, other)[src])
+            elif states[dst] in ("PROVED_TRUE", "VACUOUS_TRUE"):
+                reason = names[1] + " is true"
+        if cert:
+            scope = " with a universe-specialized premise" if cert.get("cert_kind") == "one_way_level_specialized_imp" else ""
+            b.claim(arrow + " proved" + scope + (" (also holds trivially because " + reason + ")" if reason else ""), cert)
+        elif reason:
+            b.note(f"{arrow} holds trivially because {reason}.")
+        elif l.get(key) == "DISPROVED" and l.get("status") == "INEQUIVALENT" and verified(l.get("certificate")):
+            b.claim(arrow + " fails" + (" at the certified universe specialization" if (a, other)[dst].get("universe_specialized") else ""),
+                    l["certificate"])
+        elif not trivial_pair and not cert_iff:
+            b.note(arrow + " open.")
+    if cert_iff:
+        b.claim("A ↔ B has a direct proof", cert_iff)
     else:
-        b.note("No direct proof of A ↔ B found within budget.")
-    if l.get("status") == "INEQUIVALENT" and verified(l.get("certificate")):
-        b.fact("A and B are inequivalent" + specialization(r), "from checked truth values" if
-               "REFUTED_FALSE" in states and any(x in true for x in states) else "from the checked residual")
-    if restricted:
-        b.fact("A ↔ B proved at a universe specialization")
-        b.details["level_specialized_equiv_cert"] = r.get("level_specialized_equiv_cert") or True
+        b.note("No direct proof of A ↔ B at general universes was found." if r.get("level_specialized_equiv")
+               else "No direct proof of A ↔ B was found.")
+    if r.get("level_specialized_equiv"):
+        cert = first_cert(r.get("level_specialized_equiv_cert"))
+        if cert:
+            b.claim("A ↔ B holds at a universe specialization", cert)
+            b.details["level_specialized_equiv_cert"] = cert
+        elif r.get("has_level_specialized_equiv_cert") and r.get("level_specialized_equiv_cert_kind") == "level_specialized_equiv":
+            # Batch output exports certificate presence and kind, not its theorem text.
+            b.note("A universe-specialized equivalence certificate is recorded separately.")
     if l.get("advisory_warning"):
-        b.note("Caution: " + (prose(l["advisory_warning"]) or "see the recorded advisory in verbose output."))
+        b.note("Caution: " + (prose(l["advisory_warning"]) or "see the advisory in the recorded fields."))
     return b
 
 
-def completeness(s):
-    obs = s.get("observation") or {}
-    if obs.get("reason") == "alignment_not_attempted":
-        return "matching was not attempted"
-    complete = obs.get("enumeration_exhausted") if obs else s.get("all_alignments_complete")
-    if complete is True:
-        if obs or s.get("alignments_checked", 0) > 0:
-            return "all matchings checked"
-        return "no enumerated matching recorded"
-    if complete is False:
-        return "matching search truncated at its budget"
-    return "matching completeness unreported"
+@dataclass
+class Finding:
+    kind: str        # premise, conclusion, or contract
+    description: str
+    proof: dict
+    index: int
+    difference: bool = True
+    witness: str = ""
+    direction: str = ""
 
 
-def decomposition(b, s):
-    for key, name in SIDES:
-        if s.get(key + "_decomposition_kernel_checked") is False:
-            b.note(f"{name}: decomposition did not pass kernel checking.")
+# Disjoint conclusions may both be false. Disjointness alone does not separate a matching.
+RELATIONS = {
+    "LEFT_BROADER_DOMAIN": ("premise", "Premises differ: A covers cases that B excludes", True),
+    "RIGHT_BROADER_DOMAIN": ("premise", "Premises differ: B covers cases that A excludes", True),
+    "LEFT_SHARPER_CONCLUSION": ("conclusion", "Conclusions differ on shared premises: A is stronger", True),
+    "RIGHT_SHARPER_CONCLUSION": ("conclusion", "Conclusions differ on shared premises: B is stronger", True),
+    "LEFT_TIGHTER_SUBJECT_BOUND": ("conclusion", "A has a tighter bound on the abstracted term", False),
+    "RIGHT_TIGHTER_SUBJECT_BOUND": ("conclusion", "B has a tighter bound on the abstracted term", False),
+    "DISJOINT_CONCLUSIONS": ("conclusion", "Conclusions are disjoint on shared premises", False),
+    "SEPARATED_COMPONENTS": ("contract", "The aligned premises and conclusions differ", True),
+}
 
 
-def unavailable(s):
-    if not s:
-        return "Not checked: no structural analysis recorded."
+def matching_findings(match, index):
+    result = []
+    rel = RELATIONS.get(match.get("relation"))
+    cert = first_cert(match.get("relation_cert"))
+    if cert and match.get("relation") == "ALIGNED_EQUIVALENT":
+        # Several distinct theorem shapes share this tag in the frozen serializer.
+        # Only contract_equiv contains both premise and conclusion directions.
+        phrase = {
+            "contract_equiv": "The aligned premises and conclusions are equivalent",
+            "pointwise_equiv": "The matched statements are pointwise equivalent",
+            "contrapositive_equiv": "The matched statements are contrapositives",
+        }.get(cert["cert_kind"], "The matching yields a proof of A ↔ B")
+        rel = ("contract", phrase, False)
+    if rel and cert:
+        kind, phrase, different = rel
+        result.append(Finding(kind, phrase, cert, index, different))
+    comp = match.get("components") or {}
+    witnesses = list(comp.get("separation_witnesses") or [])
+    abstract = comp.get("abstract_subject_witness")
+    if abstract and abstract not in witnesses:
+        witnesses.append(abstract)
+    for w in witnesses:
+        cert = first_cert(w.get("certificate"))
+        yes, no, target = w.get("holds_in"), w.get("fails_in"), w.get("target")
+        if not cert or {yes, no} != {"A", "B"}:
+            continue
+        values = assignment(w.get("assignment"), w.get("label"))
+        if target == "ASSUMPTIONS":
+            kind, phrase = "premise", f"Premises differ: {yes} covers cases that {no} excludes"
+            detail = f"satisfies {yes}'s premises but not {no}'s"
+        elif target in ("CONCLUSIONS_ON_SHARED", "CONCLUSIONS_UNCONDITIONAL"):
+            kind = "conclusion"
+            area = "on shared premises" if target == "CONCLUSIONS_ON_SHARED" else "without assuming the premises"
+            phrase = "Conclusions differ " + area
+            detail = f"makes {yes}'s conclusion true and {no}'s false {area}"
+        elif target == "ABSTRACT_SUBJECT_BOUND":
+            kind, phrase = "conclusion", "The bounds differ in the abstracted problem"
+            detail = f"satisfies the abstracted bound in {yes} but not in {no}"
+        else:
+            continue
+        witness = "Witness: " + (values + " " + detail if values else detail.capitalize())
+        if w.get("abstracted_term"):
+            witness += " (abstracted term: " + code(w["abstracted_term"]) + ")"
+        result.append(Finding(kind, phrase, cert, index, target != "ABSTRACT_SUBJECT_BOUND", witness, yes))
+    cert = first_cert(match.get("refutation_cert"))
+    if cert and not any(f.difference and f.kind in ("contract", "premise") for f in result):
+        result.append(Finding("contract", "The aligned premises and conclusions differ", cert, index))
+    return result
+
+
+@dataclass
+class Alignment:
+    findings: list
+    count: int
+    complete: object
+    unresolved: int
+
+    def scope(self, facts):
+        covered = len({f.index for f in facts})
+        if self.count <= 1 and self.complete is not False:
+            return ""
+        if self.complete is True and covered == self.count and not self.unresolved:
+            return f" (all {self.count} ways of matching the variables)"
+        phrase = f"for {covered} of {self.count} examined variable matchings"
+        if self.unresolved:
+            phrase += f", {self.unresolved} undecided"
+        if self.complete is False:
+            phrase += ", enumeration truncated"
+        return " (" + phrase + ")"
+
+
+def analyze_alignment(r):
+    s = r.get("structural_diff") or {}
+    matches = s.get("correspondences") or []
+    grouped = [matching_findings(m, i) for i, m in enumerate(matches)]
+    if not grouped and s.get("aligned"):
+        # A single CLI projection can include the global certificate as well. Use only
+        # evidence available identically in both formats for ordinary report lines.
+        grouped = [matching_findings({"components": s.get("component_diff")}, 0)]
+    count = max(len(matches), s.get("alignments_checked") or 0, int(any(grouped)))
+    # A local observation (for example, an unconditional difference between
+    # conclusions) can coexist with an open matching of the guarded statements.
+    settled = sum(verified(m.get("refutation_cert")) or
+                  (m.get("relation") == "ALIGNED_EQUIVALENT" and verified(m.get("relation_cert"))
+                   and m["relation_cert"]["cert_kind"] == "contract_equiv")
+                  for m in matches)
+    return Alignment([f for items in grouped for f in items], count,
+                     s.get("all_alignments_complete"), count - settled)
+
+
+def split_limit(s):
+    names = [name for key, name in SIDES if s.get(key + "_decomposition_kernel_checked") is False]
+    return "Decomposition did not pass kernel checking for " + " and ".join(names) + "." if names else ""
+
+
+def not_aligned(s):
     obs = s.get("observation") or {}
     if obs.get("reason") == "alignment_not_attempted":
         return "Not checked: matching was not attempted."
-    if s.get("aligned") is False:
-        if not obs:
-            return "No alignment recorded (search completeness unreported)."
-        return "Not applicable: the statements could not be aligned (" + completeness(s) + ")."
-    return "Undecided: no result recorded."
+    if s.get("aligned") is False and obs:
+        return "Not applicable: the statements could not be aligned."
+    return "Not checked: no alignment result recorded."
 
 
-RELATIONS = {
-    "ALIGNED_EQUIVALENT": "the aligned premises and conclusions are equivalent",
-    "LEFT_BROADER_DOMAIN": "A has a broader premise domain",
-    "RIGHT_BROADER_DOMAIN": "B has a broader premise domain",
-    "LEFT_SHARPER_CONCLUSION": "A has a stronger conclusion on shared premises",
-    "RIGHT_SHARPER_CONCLUSION": "B has a stronger conclusion on shared premises",
-    "LEFT_TIGHTER_SUBJECT_BOUND": "A has a tighter bound on the abstracted term",
-    "RIGHT_TIGHTER_SUBJECT_BOUND": "B has a tighter bound on the abstracted term",
-    "DISJOINT_CONCLUSIONS": "the conclusions are disjoint on shared premises",
-    "SEPARATED_COMPONENTS": "the aligned components are separated",
-}
-TARGETS = {
-    "ASSUMPTIONS": "premises", "CONCLUSIONS_ON_SHARED": "conclusion on shared premises",
-    "CONCLUSIONS_UNCONDITIONAL": "unconditional conclusion", "ABSTRACT_SUBJECT_BOUND": "abstracted bound",
-}
-
-
-def components(b, match, index):
-    c = match.get("components") or {}
-    prefix = f"Matching {index}" if index is not None else "Aligned component summary"
-    pairs = [f"A {code(p['var_a'])} ↔ B {code(p['var_b'])}" for p in c.get("variable_map", [])
-             if "var_a" in p and "var_b" in p]
-    if pairs:
-        b.note(prefix + ": " + ", ".join(pairs))
-    elif index is not None:
-        b.note(prefix + ": no variable names recorded")
-    summary = RELATIONS.get(match.get("relation"))
-    if summary:
-        text = f"{prefix}: {summary}"
-        if has_evidence(match, "relation_cert", "has_contract_cert"):
-            b.fact(text)
-        else:
-            b.note(text + " (component summary)")
-    for subject, forward, backward in (
-        ("Premises", "a_assumptions_imply_b", "b_assumptions_imply_a"),
-        ("Conclusions on shared premises", "a_conclusion_implies_b_on_shared", "b_conclusion_implies_a_on_shared"),
-        ("Unconditional conclusions", "a_conclusion_implies_b_unconditional", "b_conclusion_implies_a_unconditional"),
-    ):
-        labels = {"PROVED": "proved", "DISPROVED": "disproved", "UNPROVED": "undecided"}
-        pair = [labels.get(c.get(k), "undecided") for k in (forward, backward)]
-        if pair != ["undecided", "undecided"]:
-            # A summary direction need not have its own serialized certificate.
-            b.note(f"{subject}: A → B {pair[0]}, B → A {pair[1]} (component search)")
-    wits = list(c.get("separation_witnesses") or [])
-    abstract = c.get("abstract_subject_witness")
-    if abstract and abstract not in wits:
-        wits.append(abstract)
-    certified_witness = False
-    for witness in wits:
-        if not verified(witness.get("certificate")):
-            continue
-        where = TARGETS.get(witness.get("target"), "component")
-        yes, no = witness.get("holds_in"), witness.get("fails_in")
-        if {yes, no} != {"A", "B"}:
-            continue
-        values = assignment(witness.get("assignment"), witness.get("label"))
-        text = f"Separation witness ({where}): holds in {yes}, fails in {no}"
-        if witness.get("abstracted_term"):
-            text += " for the abstracted term " + code(witness["abstracted_term"])
-        b.fact(text + (" at " + values if values else ""))
-        certified_witness = True
-    if verified(match.get("refutation_cert")):
-        b.fact(f"{prefix} is refuted")
-    elif not summary and not certified_witness:
-        b.note(f"{prefix}: component separation undecided (no proof found within budget)")
-
-
-def difference(r):
+def difference(r, align):
     s = r.get("structural_diff") or {}
-    b = Block("Difference")
-    matches = s.get("correspondences") or []
-    b.details = {"correspondences": matches, "contract_rel": s.get("contract_rel")}
+    b = Block("Difference", details={k: s[k] for k in ("correspondences", "component_diff", "alignment_note",
+              "alignments_checked", "all_alignments_complete", "all_alignments_refuted") if k in s})
     if not s.get("aligned"):
-        b.note(unavailable(s))
+        b.note(not_aligned(s))
+    elif not align.count and not align.findings:
+        b.note("No separate premise or conclusion comparison was recorded.")
+        if align.complete is False:
+            b.note("Variable matching stopped at the search budget.")
     else:
-        b.search_scope = completeness(s)
-        b.note("Matching search: " + b.search_scope + ".")
-        summary = s.get("component_diff") or s.get("contract_rel") in RELATIONS
-        if not matches and summary:
-            components(b, {"components": s.get("component_diff"), "relation": s.get("contract_rel"),
-                           "has_contract_cert": s.get("has_contract_cert")}, None)
-            b.details["component_diff"] = s.get("component_diff")
-        for index, match in enumerate(matches, 1):
-            components(b, match, index)
-        if (s.get("all_alignments_refuted") and s.get("all_alignments_complete")
-                and s.get("alignments_checked") == len(matches) and matches
-                and all(verified(m.get("refutation_cert")) for m in matches)):
-            b.fact("Every admissible matching is refuted", "from the checked witnesses for all matchings")
-        if not matches and not summary:
-            b.note("Component difference undecided (no matching evidence recorded).")
-    decomposition(b, s)
+        phrases = {}
+        for f in align.findings:
+            phrases.setdefault((f.kind, f.description), []).append(f)
+        for kind in ("premise", "conclusion", "contract"):
+            statements = [(phrase, fs) for (k, phrase), fs in phrases.items() if k == kind]
+            has_exact = any(f.description == "The aligned premises and conclusions are equivalent" for f in align.findings)
+            if not statements and kind != "contract" and not has_exact:
+                subject = "Premises" if kind == "premise" else "Conclusions"
+                b.note(subject + ": no difference found.")
+            for phrase, fs in statements:
+                b.claim(phrase + align.scope(fs), *(f.proof for f in fs))
+                # One concrete example per direction and scope; verbose retains every matching.
+                seen = set()
+                for f in fs:
+                    if f.witness and f.direction not in seen:
+                        qualifier = " (one matching)" if align.count > 1 else ""
+                        b.lines.append(Line("  " + f.witness + qualifier + ".", (f.proof,), attached=True))
+                        seen.add(f.direction)
+        if align.count > 1 and align.unresolved and not align.findings:
+            b.note(f"{align.unresolved} of {align.count} examined variable matchings remain undecided.")
+        if align.complete is False and not align.findings:
+            b.note("Variable matching stopped at the search budget.")
+    warning = split_limit(s)
+    if warning:
+        b.lines.append(Line(warning, context=True))
     return b
+
+
+def recorded_residual_refutation(rr):
+    """Require the reported domain outcome and a proof of the corresponding negation."""
+    status = rr.get("refute_status")
+    if status != "REFUTED_OFF_DOMAIN" and not (status == "REFUTED_IN_DOMAIN" and rr.get("refuted") is True):
+        return False
+    neg = first_cert(rr.get("exact_refute_cert"))
+    stmt = rr.get("residual_stmt")
+    if not (neg and stmt and rr.get("status") == "REDUCED"):
+        return False
+    if rr.get("exactness") == "EXACT" and verified(rr.get("exact_target_cert")):
+        return True
+    # Frozen v2 exports a negated target. Without an exact bridge, accept only
+    # an independent negation of the literal R, never a negation of another target.
+    return neg["theorem_type"] in ("¬" + stmt, "¬ " + stmt, "¬(" + stmt + ")", "¬ (" + stmt + ")")
 
 
 def residual(r):
     s = r.get("structural_diff") or {}
     rr = s.get("residual") or r.get("residual") or {}
     b = Block("Residual", details=rr)
-    status = rr.get("status")
-    if status == "TRIVIAL_TRUE":
-        b.note("The remaining proposition is " + code("True") + ".")
+    if rr.get("status") == "TRIVIAL_TRUE":
+        b.note("Not applicable: equivalence is already established.")
         return b
-    if status != "REDUCED" or not rr.get("residual_stmt"):
+    if rr.get("status") != "REDUCED" or not rr.get("residual_stmt"):
         if not s.get("aligned"):
-            b.note(unavailable(s))
-        elif status == "NOT_APPLICABLE":
-            b.note("Not applicable: the comparison did not require residual reduction.")
-        elif status == "UNREDUCED":
-            b.note("Undecided: reduction produced no smaller certified proposition.")
+            b.note(not_aligned(s))
+        elif rr.get("status") == "UNREDUCED":
+            b.note("No smaller certified residual was found.")
+        elif rr.get("status") == "NOT_APPLICABLE":
+            b.note("Not applicable: no residual was required.")
         else:
             b.note("Not checked: no residual recorded.")
         return b
-    b.note("Remaining proposition R: " + code(rr["residual_stmt"]))
-    target = {"CLOSED_IFF": "A ↔ B", "LOGICAL": "pointwise logical equivalence under the matchings",
-              "CONTRACT": "equivalence of the aligned premises and conclusions"}.get(rr.get("target_kind"))
-    if target and verified(rr.get("exact_target_cert")):
-        b.fact("R is exact for " + target)
-    if verified(rr.get("sufficiency_cert")):
-        b.fact("R is sufficient for A ↔ B")
-    elif not verified(rr.get("exact_target_cert")):
-        b.note("The relation of R to A ↔ B is undecided (no bridge certificate recorded).")
-    status = rr.get("refute_status")
-    if verified(rr.get("exact_refute_cert")) and status in ("REFUTED_IN_DOMAIN", "REFUTED_OFF_DOMAIN"):
-        value = assignment(rr.get("refute_assignments"), rr.get("refute_witness"))
-        text = "R is false" + (" at " + value if value else "")
-        if status == "REFUTED_OFF_DOMAIN":
-            text += " (off-domain, not counted as a refutation)"
-        else:
-            text += " (in-domain)"
-        b.fact(text)
-    else:
-        b.note("Refutation undecided (no proof found within budget).")
+    stmt = rr["residual_stmt"]
+    exact = first_cert(rr.get("exact_target_cert")) if rr.get("exactness") == "EXACT" else None
+    suff = first_cert(rr.get("sufficiency_cert"))
+    neg = first_cert(rr.get("exact_refute_cert"))
+    kind, status = rr.get("target_kind"), rr.get("refute_status")
+    terms = {"CONTRACT": "the aligned premises and conclusions are equivalent",
+             "LOGICAL": "the matched statements are pointwise equivalent",
+             "CLOSED_IFF": "A and B are equivalent"}
+    b.lines.append(Line("R: " + code(stmt), attached=True))
+    if exact and kind in terms:
+        b.claim(terms[kind][0].upper() + terms[kind][1:] + " exactly when R holds", exact)
+    if suff and not (exact and kind == "CLOSED_IFF"):
+        b.claim("R is sufficient for A ↔ B" if exact else "R is only sufficient for A ↔ B", suff)
+    if not recorded_residual_refutation(rr):
+        b.note("R is open.")
+        return b
+    value = assignment(rr.get("refute_assignments"), rr.get("refute_witness"))
+    text = "R is false" + (" at " + value if value else "")
+    proofs = (neg, exact) if exact else (neg,)
+    if status == "REFUTED_OFF_DOMAIN":
+        text += " (off-domain, not counted as a refutation)"
+    elif exact and kind == "CLOSED_IFF":
+        text += ", so A and B are not equivalent"
+    elif exact and kind == "CONTRACT":
+        text += ", so the aligned premises and conclusions differ"
+    elif exact and kind == "LOGICAL":
+        text += ", so the matched statements are not pointwise equivalent"
+    elif suff:
+        text += "; R being false does not settle A ↔ B"
+    b.claim(text, *proofs)
     return b
 
 
 def structure(r):
     s = r.get("structural_diff") or {}
     obs = s.get("observation") or {}
-    # The whole block describes the elaborated inputs and search, including formulas.
-    b = Block("Structure  " + DESCRIPTION, details=obs)
+    b = Block("Structure", details=obs)
     if not obs:
-        b.lines.append("Not applicable: the statements were aligned." if s.get("aligned") else unavailable(s))
+        b.note("Not applicable: the statements were aligned." if s.get("aligned") else not_aligned(s))
     else:
         a, other = (obs.get(k) or {} for k, _ in SIDES)
+        complete = obs.get("enumeration_exhausted")
         reasons = {
             "object_variable_count_mismatch": f"different numbers of variables (A: {len(a.get('variables', []))}, B: {len(other.get('variables', []))})",
             "premise_proof_dependency": "a variable type or conclusion depends on a premise proof",
-            "no_type_compatible_mapping": "no type-compatible matching",
-            "search_budget_exhausted": "no matching found within budget",
-            "alignment_not_attempted": "whole-statement analysis returned before matching",
+            "no_type_compatible_mapping": "no compatible matching exists" if complete is True else "none found within budget",
+            "search_budget_exhausted": "none found within budget",
+            "alignment_not_attempted": "whole-statement analysis returned before matching was attempted",
         }
-        b.lines.append("Not aligned: " + reasons.get(obs.get("reason"), "reason unreported") + ". " +
-                       completeness(s).capitalize() + ".")
-        for key, name in SIDES:
-            side = obs.get(key) or {}
-            for field_name in ("variables", "instances", "premises"):
-                values = []
-                for binder in side.get(field_name, []):
-                    value = code(binder["name"] + " : " + binder["type"])
-                    deps = binder.get("depends_on_premise_proofs") or []
+        reason = reasons.get(obs.get("reason"), "reason unreported")
+        b.note("Not aligned: " + reason + "." + (" All matchings were checked." if complete is True else ""))
+        for field_name in ("variables", "instances", "premises", "conclusion"):
+            b.note(field_name.capitalize())
+            for side_key, name in SIDES:
+                side = obs.get(side_key) or {}
+                if field_name == "conclusion":
+                    text = code(side["conclusion"]) if side.get("conclusion") else "unreported"
+                    deps = side.get("conclusion_depends_on_premise_proofs") or []
                     if deps:
-                        value += " (depends on " + ", ".join(map(code, deps)) + ")"
-                    values.append(value)
-                b.lines.append(f"{name} {field_name}: " + (", ".join(values) or "none"))
-            value = code(side["conclusion"]) if side.get("conclusion") else "unreported"
-            deps = side.get("conclusion_depends_on_premise_proofs") or []
-            if deps:
-                value += " (depends on " + ", ".join(map(code, deps)) + ")"
-            b.lines.append(f"{name} conclusion: " + value)
-    decomposition(b, s)
+                        text += " (depends on " + ", ".join(map(code, deps)) + ")"
+                else:
+                    vals = []
+                    for item in side.get(field_name, []):
+                        text = code(item["name"] + " : " + item["type"])
+                        deps = item.get("depends_on_premise_proofs") or []
+                        if deps:
+                            text += " (depends on " + ", ".join(map(code, deps)) + ")"
+                        vals.append(text)
+                    text = ", ".join(vals) or "none"
+                b.note(f"  {name}: {text}")
+    if split_limit(s):
+        b.note(split_limit(s))
     return b
 
 
-MODULES = dict(zip(SECTIONS, (verdict, truth, relation, difference, residual, structure)))
+VERDICTS = {
+    "EQUIVALENT": "A ↔ B proved", "BOTH_TRUE": "A and B are both true",
+    "BOTH_FALSIFIED": "A and B are both false", "LEFT_FALSIFIED": "A is false", "RIGHT_FALSIFIED": "B is false",
+    "LEFT_TRUE_RIGHT_FALSE": "A is true and B is false", "RIGHT_TRUE_LEFT_FALSE": "A is false and B is true",
+    "VACUOUS_LEFT": "A is vacuously true", "VACUOUS_RIGHT": "B is vacuously true",
+    "VACUOUS_BOTH": "A and B are both vacuously true",
+    "BOTH_DIRECTIONS_PROVED": "Both directions hold within their respective universe scopes",
+    "IMPLIES_LEFT_ONLY": "A → B proved", "IMPLIES_RIGHT_ONLY": "B → A proved",
+}
+
+
+def verdict(r, align):
+    tag = r.get("verdict")
+    logical = r.get("logical_relation") or {}
+    a, other = sides(r)
+    pair_cert = first_cert(logical.get("certificate"), r.get("kernel_cert"))
+    proof = {
+        "EQUIVALENT": first_cert(logical.get("equiv_cert")),
+        "IMPLIES_LEFT_ONLY": first_cert(logical.get("a_implies_b_cert")),
+        "IMPLIES_RIGHT_ONLY": first_cert(logical.get("b_implies_a_cert")),
+        "LEFT_FALSIFIED": side_cert(a), "RIGHT_FALSIFIED": side_cert(other),
+        "VACUOUS_LEFT": first_cert(a.get("vacuity_certificate")),
+        "VACUOUS_RIGHT": first_cert(other.get("vacuity_certificate")),
+    }.get(tag, pair_cert)
+    proof = first_cert(r.get("kernel_cert"), proof) if r.get("has_cert") is not False else None
+    b = Block("Verdict", details={"verdict": tag, "method": r.get("method"),
+              "certificate": logical.get("certificate") or proof})
+    if tag in VERDICTS and proof:
+        text = VERDICTS[tag]
+        if tag in ("IMPLIES_LEFT_ONLY", "IMPLIES_RIGHT_ONLY"):
+            if proof.get("cert_kind") == "one_way_level_specialized_imp":
+                text += " with a universe-specialized premise"
+        elif "FALS" in tag or tag.endswith("TRUE_LEFT_FALSE"):
+            scoped = [name for (_,name),side in zip(SIDES,(a,other)) if side.get("universe_specialized")]
+            if scoped:
+                text += " (universe specialization for " + " and ".join(scoped) + ")"
+        if tag in ("LEFT_FALSIFIED", "RIGHT_FALSIFIED"):
+            text += source_note(a if tag == "LEFT_FALSIFIED" else other)
+        b.claim(text, proof)
+        if tag.startswith("IMPLIES_"):
+            b.note("B → A open." if tag == "IMPLIES_LEFT_ONLY" else "A → B open.")
+    else:
+        b.note("Undecided as whole statements.")
+    s = r.get("structural_diff") or {}
+    rr = s.get("residual") or r.get("residual") or {}
+    certs = (rr.get("exact_target_cert"), rr.get("exact_refute_cert"))
+    if (rr.get("exactness") == "EXACT" and rr.get("refuted") and rr.get("refute_status") == "REFUTED_IN_DOMAIN"
+            and all(verified(c) for c in certs) and
+            (rr.get("target_kind") == "CLOSED_IFF" or
+             (rr.get("target_kind") == "CONTRACT" and not any(f.difference and f.kind == "premise" for f in align.findings)))):
+        b.claim("The aligned premises and conclusions differ" if rr["target_kind"] == "CONTRACT"
+                else "A and B are not equivalent", *certs)
+    else:
+        for k, text in (("premise", "Their premises differ"), ("contract", "The aligned premises and conclusions differ"),
+                        ("conclusion", "Their conclusions differ")):
+            fs = [f for f in align.findings if f.kind == k and f.difference]
+            if fs:
+                if k == "conclusion":
+                    # Preserve whether this was unconditional or within the shared domain.
+                    text = fs[0].description
+                    fs = [f for f in fs if f.description == text]
+                b.claim(text + align.scope(fs), *(f.proof for f in fs))
+                break
+        else:
+            if s.get("observation"):
+                b.note("A and B could not be aligned." if s["observation"].get("reason") != "alignment_not_attempted"
+                       else "Matching was not attempted.")
+    if len(b.lines) > 1 and b.lines[-1].proofs and split_limit(s):
+        b.lines[-1].text += " (" + split_limit(s).rstrip(".") + ")"
+    return b
 
 
 def input_status(status):
@@ -464,29 +547,67 @@ def input_status(status):
             "ENV_SKIPPED": "the environment could not be prepared"}.get(status, "comparison did not complete")
 
 
-def render(record, sections=SECTIONS, omit_empty=False, verbose=False):
-    """Report requested sections in canonical order. Never infer a dataset role."""
+KEYS = {"verdict", "method", "has_cert", "kernel_cert", "statement_truth", "logical_relation",
+        "structural_diff", "residual", "s1_refute_witness", "s2_refute_witness",
+        "level_specialized_equiv", "level_specialized_equiv_cert", "has_level_specialized_equiv_cert",
+        "level_specialized_equiv_cert_kind"}
+
+
+def report_blocks(record, sections=SECTIONS):
+    selected = {sections} if isinstance(sections, str) else set(sections)
+    if selected - set(SECTIONS):
+        raise ValueError("unknown sections: " + ", ".join(sorted(selected - set(SECTIONS))))
+    r = {snake_key(k): normalize(v) for k,v in record.items() if snake_key(k) in KEYS}
+    align = analyze_alignment(r) if selected.intersection(("verdict", "difference")) else None
+    builders = {"verdict": lambda: verdict(r, align), "truth": lambda: truth(r),
+                "relation": lambda: relation(r), "difference": lambda: difference(r, align),
+                "residual": lambda: residual(r), "structure": lambda: structure(r)}
+    return [builders[k]() for k in SECTIONS if k in selected]
+
+
+def format_block(block, compact, verbose):
+    lines = []
+    evidence = block.evidence()
+    for item in block.lines:
+        if compact and not (item.proofs or (item.attached and evidence)):
+            continue
+        text = item.text
+        if item.proofs and not item.attached:
+            # Scope limitations accompany the claim even when a compact prompt hides descriptive rows.
+            if compact:
+                limits = [l.text.rstrip(".") for l in block.lines if l.context]
+                if limits:
+                    text += " (" + "; ".join(limits) + ")"
+            text += " " + MARK
+        lines.append(text)
+    if not lines and not verbose:
+        return ""
+    if verbose and block.details:
+        raw = json.dumps(block.details, ensure_ascii=False, sort_keys=True, indent=2)
+        raw = re.sub(r"[\u3400-\u9fff]", lambda m: f"\\u{ord(m[0]):04x}", raw)
+        lines.append("Recorded details:\n" + chr(96) * 3 + "json\n" + raw + "\n" + chr(96) * 3)
+    if block.title == "Verdict":
+        if len(lines) > 1 and lines[1] in ("B → A open.", "A → B open."):
+            lines[:2] = [lines[0] + ", " + lines[1]]
+        body = " ".join(line.rstrip(".") + "." for line in lines if not line.startswith("Recorded details:"))
+        diagnostics = next((line for line in lines if line.startswith("Recorded details:")), "")
+        return "Verdict: " + body.rstrip(".") + ("\n" + diagnostics if diagnostics else "")
+    return block.title + "\n" + "\n".join("  " + line for line in lines)
+
+
+def render(record, sections=SECTIONS, compact=False, verbose=False, omit_empty=False):
+    """Present existing certificates. Compact output takes precedence over diagnostics."""
     if not isinstance(record, dict):
         raise ValueError("expected one JSON object")
-    selected = set(sections)
-    unknown = selected.difference(SECTIONS)
-    if unknown:
-        raise ValueError("unknown sections: " + ", ".join(sorted(unknown)))
-    status = record.get("status", "OK")
-    if status != "OK":
-        return f"Input: {input_status(str(status))}; no result available.  {DESCRIPTION}"
-    # Batch diagnostics can contain thousands of unrelated search nodes.
-    # Normalize just the report inputs; preserve code and math as opaque strings.
-    keys = {"verdict", "method", "has_cert", "cert_kind", "kernel_cert", "statement_truth",
-            "logical_relation", "structural_diff", "residual", "s1_refute_witness", "s2_refute_witness",
-            "level_specialized_equiv", "level_specialized_equiv_cert", "has_level_specialized_equiv_cert"}
-    r = {}
-    for raw_key, value in record.items():
-        key = snake_key(raw_key)
-        if key in keys:
-            r[key] = normalize(value)
-    blocks = [MODULES[key](r) for key in SECTIONS if key in selected]
-    return "\n\n".join(b.format(verbose) for b in blocks if not omit_empty or b.evidence)
+    if record.get("status", "OK") != "OK":
+        return "Input: " + input_status(str(record.get("status"))) + "; no result available."
+    blocks = report_blocks(record, sections)
+    parts = [format_block(b, compact, verbose and not compact) for b in blocks
+             if not (omit_empty or compact) or b.evidence()]
+    parts = [p for p in parts if p]
+    if not parts:
+        return ""
+    return "\n\n".join(parts) + "\n\n" + (COMPACT_LEGEND if compact else LEGEND)
 
 
 def read_records(stream):
@@ -504,6 +625,7 @@ def read_records(stream):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sections", default=",".join(SECTIONS), help="comma-separated module names")
+    parser.add_argument("--compact", action="store_true")
     parser.add_argument("--omit-empty", action="store_true")
     parser.add_argument("--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -533,7 +655,7 @@ def main():
             for i, record in enumerate(records):
                 if i:
                     print()
-                print(render(record, args.sections.split(","), args.omit_empty, args.verbose))
+                print(render(record, args.sections.split(","), compact=args.compact, verbose=args.verbose, omit_empty=args.omit_empty))
         finally:
             if args.command == "render" and args.path:
                 stream.close()

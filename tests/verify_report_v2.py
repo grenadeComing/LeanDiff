@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from scripts.report_v2 import render, SECTIONS
+from scripts.report_v2 import COMPACT_LEGEND, LEGEND, MARK, SECTIONS, normalize, render, report_blocks, verified
 
 # Lean formulas are delimited by Markdown code spans. Identifiers are opaque.
 CODE = re.compile(r"(?P<ticks>" + chr(96) + r"+).*?(?P=ticks)", re.DOTALL)
@@ -35,17 +35,58 @@ def load(path):
     return rows
 
 
+def certificates(value):
+    if isinstance(value, dict):
+        if verified(value):
+            yield json.dumps(value, sort_keys=True)
+        else:
+            for item in value.values():
+                yield from certificates(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from certificates(item)
+
+
 def check_record(row):
     before = json.dumps(row, ensure_ascii=False)
-    for omit in (False, True):
-        text = render(row, omit_empty=omit)
-        check_text(text)
-        if text != render(row, list(reversed(SECTIONS)), omit_empty=omit):
-            raise ValueError("report depends on section argument order")
-        if row.get("status", "OK") == "OK":
-            individual = [render(row, [key], omit_empty=omit) for key in SECTIONS]
-            if text != "\n\n".join(x for x in individual if x):
-                raise ValueError("module output depends on other selected modules")
+    catalog = set(certificates(normalize(row)))
+    blocks = report_blocks(row) if row.get("status", "OK") == "OK" else []
+    for block in blocks:
+        for line in block.lines:
+            for cert in line.proofs:
+                if json.dumps(cert, sort_keys=True) not in catalog:
+                    raise ValueError("finding cites a certificate absent from the input")
+            if not line.proofs and re.search(r"\b(?:proved|disproved)\b", CODE.sub("", line.text), re.I):
+                raise ValueError("unmarked proof claim: " + line.text)
+    for compact, verbose, omit in ((False,False,False), (True,False,False), (False,True,False), (False,False,True)):
+        options = dict(compact=compact, verbose=verbose, omit_empty=omit)
+        text = render(row, **options)
+        if text != render(row, list(reversed(SECTIONS)), **options):
+            raise ValueError("report depends on selection order")
+        if not blocks:
+            check_text(text)
+            if MARK in text or len(text.splitlines()) != 1:
+                raise ValueError("incomplete comparison must have one unmarked status line")
+            continue
+        parts = []
+        for key, block in zip(SECTIONS, blocks):
+            single = render(row, [key], **options)
+            if not single:
+                continue
+            legend = COMPACT_LEGEND if compact else LEGEND
+            fragment = single.removesuffix("\n\n" + legend)
+            parts.append(fragment)
+            standard = fragment.split("Recorded details:", 1)[0]
+            check_text(standard)
+            count = sum(bool(line.proofs) and not line.attached for line in block.lines)
+            if CODE.sub("", standard).count(MARK) != count:
+                raise ValueError(f"{key}: marker count differs from certificate-backed findings")
+            if compact and any(not line.proofs and not line.attached and line.text in standard
+                               for line in block.lines if not line.context):
+                raise ValueError(f"{key}: descriptive row leaked into compact report")
+        expected = "\n\n".join(parts + [COMPACT_LEGEND if compact else LEGEND]) if parts else ""
+        if text != expected:
+            raise ValueError("module output depends on neighboring modules")
     if before != json.dumps(row, ensure_ascii=False):
         raise ValueError("render changed a JSON field")
 

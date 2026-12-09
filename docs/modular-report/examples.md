@@ -1,601 +1,668 @@
-# Complete modular report examples
+# Modular report examples · default
 
-Each block is the complete default rendering of the identified record unless options are shown. The input order defines A and B. The validation examples use frozen-v2 JSON. Native examples use the same search implementation in the report branch.
+A and B follow the input order. The same records appear in all three galleries. Two residual cases use [kernel-checked Lean fixtures](../../tests/fixtures/ResidualReportExamples.lean). Frozen-v2 search emits neither of these residual outcomes. Historical process failures are identified individually.
+
+[Default](examples.md) · [Compact](examples-compact.md) · [Verbose](examples-verbose.md)
 
 ## 1. Direct equivalence
 
-Validation suite `valid6`, sample `valid_0354`.
+Validation suite `valid6`, record `valid_0354`.
 
-```text
-Verdict: A ↔ B proved  [kernel-checked]  (found directly; search exhaustion unreported)
-
-Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
-
-Relation
-  A → B proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  A ↔ B proved directly  [kernel-checked]  (found directly; search exhaustion unreported)
-
-Difference
-  Matching search: no enumerated matching recorded.  [description, not a proof]
-  Aligned component summary: the aligned premises and conclusions are equivalent  [kernel-checked]  (found directly; no enumerated matching recorded)
-
-Residual
-  The remaining proposition is `True`.  [description, not a proof]
-
-Structure  [description, not a proof]
-  Not applicable: the statements were aligned.
-```
-
-## 2. B refuted
-
-Validation suite `valid6`, sample `valid_0909`.
-
-```text
-Verdict: B is false  [kernel-checked]  (found directly; search exhaustion unreported)
+~~~~text
+Verdict: A ↔ B proved ✓
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: false; counterexample: `n := 0`  [kernel-checked]  (found directly; search exhaustion unreported)
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
 
 Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A holds trivially because B is false  [kernel-checked]  (from checked truth values; no further search needed)
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B proved ✓
+  B → A proved ✓
+  A ↔ B has a direct proof ✓
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `n` ↔ B `n`  [description, not a proof]
-  Premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Matching 1: component separation undecided (no proof found within budget)  [description, not a proof]
+  No separate premise or conclusion comparison was recorded.
 
 Residual
-  Not applicable: the comparison did not require residual reduction.  [description, not a proof]
+  Not applicable: equivalence is already established.
 
-Structure  [description, not a proof]
+Structure
   Not applicable: the statements were aligned.
-```
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 2. B is false
+
+Validation suite `valid6`, record `valid_0909`.
+
+~~~~text
+Verdict: B is false ✓
+
+Each statement
+  A  undecided (none found within budget)
+  B  false — counterexample: `n := 0` ✓
+
+Relation
+  A → B open.
+  B → A holds trivially because B is false.
+  No direct proof of A ↔ B was found.
+
+Difference
+  Premises: no difference found.
+  Conclusions: no difference found.
+
+Residual
+  Not applicable: no residual was required.
+
+Structure
+  Not applicable: the statements were aligned.
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
 ## 3. Both true with different premises
 
-Real `stat-diff compare --json` output.
+Native CLI. A is `∀ n : ℕ, n > 0 → n + 1 > 0`. B is `∀ n : ℕ, n + 1 > 0`.
 
-- A: `∀ n : ℕ, n > 0 → n + 1 > 0`
-- B: `∀ n : ℕ, n + 1 > 0`
-
-```text
-Verdict: both statements are true  [kernel-checked]  (A found directly, B found directly; search exhaustion unreported)
+~~~~text
+Verdict: A and B are both true ✓. Their premises differ ✓
 
 Each statement
-  A: true  [kernel-checked]  (found directly; search exhaustion unreported)
-  B: true  [kernel-checked]  (found directly; search exhaustion unreported)
+  A  true ✓
+  B  true ✓
 
 Relation
-  A → B holds trivially because both are true  [kernel-checked]  (from checked truth values; no further search needed)
-  B → A proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A holds trivially because both are true  [kernel-checked]  (from checked truth values; no further search needed)
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
-  Caution: Both statements hold. The structural layer records a witness for each admissible correspondence.  [description, not a proof]
+  A ↔ B holds trivially because both are true.
+  B → A proved ✓
+  No direct proof of A ↔ B was found.
+  Caution: Both statements hold. The structural layer records a witness for each admissible correspondence.
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `n` ↔ B `n`  [description, not a proof]
-  Matching 1: B has a broader premise domain  [kernel-checked]  (found directly; all matchings checked)
-  Premises: A → B proved, B → A disproved (component search)  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Separation witness (premises): holds in B, fails in A at `n := 0`  [kernel-checked]  (found directly; all matchings checked)
-  Matching 1 is refuted  [kernel-checked]  (found directly; all matchings checked)
-  Every admissible matching is refuted  [kernel-checked]  (from the checked witnesses for all matchings; all matchings checked)
+  Premises differ: B covers cases that A excludes ✓
+    Witness: `n := 0` satisfies B's premises but not A's.
+  Conclusions: no difference found.
 
 Residual
-  Remaining proposition R: `∀ (n : ℕ), 0 < n ↔ True`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is false at `n := 0` (in-domain)  [kernel-checked]  (found directly; search exhaustion unreported)
+  R: `∀ (n : ℕ), 0 < n ↔ True`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is false at `n := 0`, so the aligned premises and conclusions differ ✓
 
-Structure  [description, not a proof]
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 4. A proved direction with a separation witness
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_0440`.
+## 4. One direction with a separation witness
 
-```text
-Verdict: A → B proved; B → A open  [kernel-checked]  (found directly for A → B; no reverse proof found within budget; search exhaustion unreported)
+Validation suite `valid6`, record `valid_0440`.
+
+~~~~text
+Verdict: A → B proved ✓, B → A open. Their premises differ (all 2 ways of matching the variables) ✓
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
 
 Relation
-  A → B proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B proved ✓
+  B → A open.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `G` ↔ B `G`, A `x` ↔ B `x`, A `g` ↔ B `g`  [description, not a proof]
-  Matching 1: A has a broader premise domain  [kernel-checked]  (found directly; all matchings checked)
-  Premises: A → B disproved, B → A proved (component search)  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Separation witness (premises): holds in A, fails in B at `G := Equiv.Perm (Fin 3)`, `x := Equiv.swap (0 : Fin 3) 1`, `g := Equiv.swap (1 : Fin 3) 2`  [kernel-checked]  (found directly; all matchings checked)
-  Matching 1 is refuted  [kernel-checked]  (found directly; all matchings checked)
-  Matching 2: A `G` ↔ B `G`, A `g` ↔ B `x`, A `x` ↔ B `g`  [description, not a proof]
-  Premises: A → B disproved, B → A proved (component search)  [description, not a proof]
-  Separation witness (premises): holds in A, fails in B at `G := Equiv.Perm (Fin 3)`, `x := Equiv.swap (0 : Fin 3) 1`, `g := Equiv.swap (1 : Fin 3) 2`  [kernel-checked]  (found directly; all matchings checked)
-  Matching 2 is refuted  [kernel-checked]  (found directly; all matchings checked)
-  Every admissible matching is refuted  [kernel-checked]  (from the checked witnesses for all matchings; all matchings checked)
+  Premises differ: A covers cases that B excludes (all 2 ways of matching the variables) ✓
+    Witness: `G := Equiv.Perm (Fin 3)`, `x := Equiv.swap (0 : Fin 3) 1`, `g := Equiv.swap (1 : Fin 3) 2` satisfies A's premises but not B's (one matching).
+  Conclusions: no difference found.
 
 Residual
-  Undecided: reduction produced no smaller certified proposition.  [description, not a proof]
+  No smaller certified residual was found.
 
-Structure  [description, not a proof]
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 5. A proved direction with no other certificate
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_0117`.
+## 5. One direction with an open converse
 
-```text
-Verdict: A → B proved; B → A open  [kernel-checked]  (found directly for A → B; no reverse proof found within budget; search exhaustion unreported)
+Validation suite `valid6`, record `valid_0117`.
 
-Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
-
-Relation
-  A → B proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
-
-Difference
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-
-Residual
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-
-Structure  [description, not a proof]
-  Not aligned: different numbers of variables (A: 0, B: 1). All matchings checked.
-  A variables: none
-  A instances: none
-  A premises: none
-  A conclusion: `IsAlgebraic ℚ (Real.cos (π / 180))`
-  B variables: `n : ℕ`
-  B instances: none
-  B premises: none
-  B conclusion: `IsAlgebraic ℚ (Real.cos (1 / 180 * π))`
-```
-
-## 6. An exact contract residual refuted within the domain
-
-Validation suite `B`, sample `orig_vs_ver_147`.
-
-```text
-Verdict: undecided (no whole-statement verdict certified within budget)  [description, not a proof]
+~~~~text
+Verdict: A → B proved ✓, B → A open. A and B could not be aligned
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
 
 Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B proved ✓
+  B → A open.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `z` ↔ B `z`  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Matching 1: component separation undecided (no proof found within budget)  [description, not a proof]
+  Not applicable: the statements could not be aligned.
 
 Residual
-  Remaining proposition R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is false at `z := 0` (in-domain)  [kernel-checked]  (found directly; search exhaustion unreported)
+  Not applicable: the statements could not be aligned.
 
-Structure  [description, not a proof]
+Structure
+  Not aligned: different numbers of variables (A: 0, B: 1). All matchings were checked.
+  Variables
+    A: none
+    B: `n : ℕ`
+  Instances
+    A: none
+    B: none
+  Premises
+    A: none
+    B: none
+  Conclusion
+    A: `IsAlgebraic ℚ (Real.cos (π / 180))`
+    B: `IsAlgebraic ℚ (Real.cos (1 / 180 * π))`
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 6. Unaligned, both false
+
+Validation suite `valid6`, record `valid_0517`.
+
+~~~~text
+Verdict: A and B are both false ✓. A and B could not be aligned
+
+Each statement
+  A  false — counterexample: `p := 2`, `x := 0` ✓
+  B  false — counterexample: `r := 0`, `k := 0`, `p := 2` ✓
+
+Relation
+  A ↔ B holds trivially because both are false.
+  B → A proved ✓
+  No direct proof of A ↔ B was found.
+
+Difference
+  Not applicable: the statements could not be aligned.
+
+Residual
+  Not applicable: the statements could not be aligned.
+
+Structure
+  Not aligned: different numbers of variables (A: 2, B: 3). All matchings were checked.
+  Variables
+    A: `p : ℕ`, `x : ℕ`
+    B: `r : ℕ`, `k : ℕ`, `p : ℕ`
+  Instances
+    A: none
+    B: none
+  Premises
+    A: `hp : Nat.Prime p`, `hx : p = 2 ^ x + 1`
+    B: `h : Nat.Prime p`, `p1 : p = 2 ^ r + 1`
+  Conclusion
+    A: `∃ k, p = 2 ^ 2 ^ k + 1`
+    B: `p = 2 ^ 2 ^ k + 1`
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 7. Vacuity
+
+Validation suite `valid6`, record `valid_1345`.
+
+~~~~text
+Verdict: B is vacuously true ✓. Matching was not attempted
+
+Each statement
+  A  undecided (none found within budget)
+  B  vacuously true (its premises cannot hold together) ✓
+
+Relation
+  A → B holds trivially because B is true.
+  B → A open.
+  No direct proof of A ↔ B was found.
+
+Difference
+  Not checked: matching was not attempted.
+
+Residual
+  Not checked: matching was not attempted.
+
+Structure
+  Not aligned: whole-statement analysis returned before matching was attempted.
+  Variables
+    A: `G : Type u_1`, `H : Subgroup G`
+    B: `G : Type u_1`, `n : ℕ`
+  Instances
+    A: `inst✝² : Group G`, `inst✝¹ : Fintype G`, `inst✝ : Fintype ↥H`
+    B: `inst✝¹ : Group G`, `inst✝ : Fintype G`
+  Premises
+    A: `hG : 2 < Fintype.card G`
+    B: `hG : Fintype.card G = n`, `h : Fintype.card G < n - 1`
+  Conclusion
+    A: `Fintype.card ↥H ≠ Fintype.card G - 1`
+    B: `∃ g, g ≠ 1`
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 8. Truth derived from an implication (Munkres 23.2)
+
+Validation suite `valid6`, record `valid_2105`.
+
+~~~~text
+Verdict: A and B are both true ✓
+
+Each statement
+  A  true (derived from an implication) ✓
+  B  true ✓
+
+Relation
+  A ↔ B holds trivially because both are true.
+  B → A proved ✓
+  No direct proof of A ↔ B was found.
+
+Difference
+  Premises: no difference found.
+  Conclusions: no difference found.
+
+Residual
+  R: `∀ {X : Type u_1} [inst : TopologicalSpace X] {A : ℕ → Set X}, (∀ (n : ℕ), IsConnected (A n)) → ((∀ (n : ℕ), A n ∩ A (n + 1) ≠ ∅) ↔ ∀ (n : ℕ), ∃ x ∈ A n, x ∈ A (n + 1))`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is open.
+
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 7. Unaligned statements
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_0517`.
+## 9. Exact component residual, refuted within the domain
 
-```text
-Verdict: both statements are false  [kernel-checked]  (A found directly, B found directly; search exhaustion unreported)
+Validation suite `B`, record `orig_vs_ver_147`.
 
-Each statement
-  A: false; counterexample: `p := 2`, `x := 0`  [kernel-checked]  (found directly; search exhaustion unreported)
-  B: false; counterexample: `r := 0`, `k := 0`, `p := 2`  [kernel-checked]  (found directly; search exhaustion unreported)
-
-Relation
-  A → B holds trivially because both are false  [kernel-checked]  (from checked truth values; no further search needed)
-  B → A proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A holds trivially because both are false  [kernel-checked]  (from checked truth values; no further search needed)
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
-
-Difference
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-
-Residual
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-
-Structure  [description, not a proof]
-  Not aligned: different numbers of variables (A: 2, B: 3). All matchings checked.
-  A variables: `p : ℕ`, `x : ℕ`
-  A instances: none
-  A premises: `hp : Nat.Prime p`, `hx : p = 2 ^ x + 1`
-  A conclusion: `∃ k, p = 2 ^ 2 ^ k + 1`
-  B variables: `r : ℕ`, `k : ℕ`, `p : ℕ`
-  B instances: none
-  B premises: `h : Nat.Prime p`, `p1 : p = 2 ^ r + 1`
-  B conclusion: `p = 2 ^ 2 ^ k + 1`
-```
-
-## 8. Vacuity
-
-Validation suite `valid6`, sample `valid_1345`.
-
-```text
-Verdict: B is vacuously true  [kernel-checked]  (found directly; search exhaustion unreported)
+~~~~text
+Verdict: Undecided as whole statements. The aligned premises and conclusions differ ✓
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: vacuously true (the premises cannot hold together)  [kernel-checked]  (found directly; search exhaustion unreported)
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
 
 Relation
-  A → B holds trivially because B is true  [kernel-checked]  (from checked truth values; no further search needed)
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B open.
+  B → A open.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Not checked: matching was not attempted.  [description, not a proof]
+  Premises: no difference found.
+  Conclusions: no difference found.
 
 Residual
-  Not checked: matching was not attempted.  [description, not a proof]
+  R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is false at `z := 0`, so the aligned premises and conclusions differ ✓
 
-Structure  [description, not a proof]
-  Not aligned: whole-statement analysis returned before matching. Matching was not attempted.
-  A variables: `G : Type u_1`, `H : Subgroup G`
-  A instances: `inst✝² : Group G`, `inst✝¹ : Fintype G`, `inst✝ : Fintype ↥H`
-  A premises: `hG : 2 < Fintype.card G`
-  A conclusion: `Fintype.card ↥H ≠ Fintype.card G - 1`
-  B variables: `G : Type u_1`, `n : ℕ`
-  B instances: `inst✝¹ : Group G`, `inst✝ : Fintype G`
-  B premises: `hG : Fintype.card G = n`, `h : Fintype.card G < n - 1`
-  B conclusion: `∃ g, g ≠ 1`
-```
-
-## 9. Truth obtained by implication (Munkres 23.2)
-
-Validation suite `valid6`, sample `valid_2105`.
-
-```text
-Verdict: both statements are true  [kernel-checked]  (A derived from an implication, B found directly; search exhaustion unreported)
-
-Each statement
-  A: true  [kernel-checked]  (derived from an implication; no further search needed for this inference)
-  B: true  [kernel-checked]  (found directly; search exhaustion unreported)
-
-Relation
-  A → B holds trivially because both are true  [kernel-checked]  (from checked truth values; no further search needed)
-  B → A proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A holds trivially because both are true  [kernel-checked]  (from checked truth values; no further search needed)
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
-
-Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `X` ↔ B `X`, A `A` ↔ B `A`  [description, not a proof]
-  Premises: A → B proved, B → A undecided (component search)  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Matching 1: component separation undecided (no proof found within budget)  [description, not a proof]
-
-Residual
-  Remaining proposition R: `∀ {X : Type u_1} [inst : TopologicalSpace X] {A : ℕ → Set X}, (∀ (n : ℕ), IsConnected (A n)) → ((∀ (n : ℕ), A n ∩ A (n + 1) ≠ ∅) ↔ ∀ (n : ℕ), ∃ x ∈ A n, x ∈ A (n + 1))`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  Refutation undecided (no proof found within budget).  [description, not a proof]
-
-Structure  [description, not a proof]
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 10. Decomposition fallback
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_1147`.
+## 10. Exact whole-statement residual
 
-```text
-Verdict: undecided (no whole-statement verdict certified within budget)  [description, not a proof]
+Standalone kernel-checked presentation fixture. A is `True` and B is `False`. The fixture supplies a proof of the exact bridge and a refutation of its target. This is the complete Residual section.
+
+~~~~text
+Residual
+  R: `∀ (n : ℕ), n ≠ 0`
+  A and B are equivalent exactly when R holds ✓
+  R is false at `n := 0`, so A and B are not equivalent ✓
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 11. Refuted sufficient residual with equal whole statements
+
+Standalone kernel-checked presentation fixture. Both A and B are `True`. The fixture supplies an independent proof of the negation of R. This is the complete Residual section.
+
+~~~~text
+Residual
+  R: `∀ (n : ℕ), n ≠ 0`
+  R is only sufficient for A ↔ B ✓
+  R is false at `n := 0`; R being false does not settle A ↔ B ✓
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 12. Off-domain residual
+
+Validation suite `valid6`, record `valid_0422`.
+
+~~~~text
+Verdict: Undecided as whole statements. Conclusions differ without assuming the premises ✓
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
 
 Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B open.
+  B → A open.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-  B: decomposition did not pass kernel checking.  [description, not a proof]
+  Premises: no difference found.
+  Conclusions are disjoint on shared premises ✓
+  Conclusions differ without assuming the premises ✓
+    Witness: `n := 0` makes A's conclusion true and B's false without assuming the premises.
 
 Residual
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
+  R: `∀ (n : ℕ), ¬Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1) ↔ Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1)`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is false at `n := 0` (off-domain, not counted as a refutation) ✓
 
-Structure  [description, not a proof]
-  Not aligned: a variable type or conclusion depends on a premise proof. All matchings checked.
-  A variables: `F : Type u_1`
-  A instances: `inst✝¹ : Field F`, `inst✝ : Fintype F`
-  A premises: `hF : Fintype.card F = 7`
-  A conclusion: `Irreducible (Polynomial.X ^ 2 + 1)`
-  B variables: `p : ℕ`
-  B instances: none
-  B premises: `inst✝ : Nat.Prime p`, `hp : p ≠ 2`
-  B conclusion: `Irreducible (Polynomial.X ^ 2 + 1)` (depends on `inst✝`)
-  B: decomposition did not pass kernel checking.  [description, not a proof]
-```
-
-## 11. An omitted premise and an equivalence advisory
-
-FormalRx sample `frx_pair_formalrx_2816`, rerun with v2. A includes the premise `hn : 0 < n` and B omits it. The notice below is the one actually emitted by v2. The presence of the clause edit was checked against the two inputs.
-
-```text
-Verdict: A ↔ B proved  [kernel-checked]  (found directly; search exhaustion unreported)
-
-Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
-
-Relation
-  A → B proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  B → A proved  [kernel-checked]  (found directly; search exhaustion unreported)
-  A ↔ B proved directly  [kernel-checked]  (found directly; search exhaustion unreported)
-  Caution: The equivalence certificate compares the closed propositions.  [description, not a proof]
-
-Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `n` ↔ B `n`  [description, not a proof]
-  Matching 1: B has a broader premise domain  [kernel-checked]  (found directly; all matchings checked)
-  Premises: A → B proved, B → A disproved (component search)  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Separation witness (premises): holds in B, fails in A at `n := 0`  [kernel-checked]  (found directly; all matchings checked)
-  Matching 1 is refuted  [kernel-checked]  (found directly; all matchings checked)
-  Every admissible matching is refuted  [kernel-checked]  (from the checked witnesses for all matchings; all matchings checked)
-
-Residual
-  The remaining proposition is `True`.  [description, not a proof]
-
-Structure  [description, not a proof]
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 12. Off-domain residual witness
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_0422`.
+## 13. Some matchings remain undecided
 
-```text
-Verdict: undecided (no whole-statement verdict certified within budget)  [description, not a proof]
+Validation suite `valid6`, record `valid_0439`.
+
+~~~~text
+Verdict: B is false ✓. Their premises differ (for 2 of 6 examined variable matchings, 4 undecided) ✓
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
+  A  undecided (none found within budget)
+  B  false — counterexample: `p := 2`, `q := 3`, `n := 3` ✓
 
 Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B open.
+  B → A holds trivially because B is false.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `n` ↔ B `n`  [description, not a proof]
-  Matching 1: the conclusions are disjoint on shared premises  [kernel-checked]  (found directly; all matchings checked)
-  Premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B disproved, B → A undecided (component search)  [description, not a proof]
-  Separation witness (unconditional conclusion): holds in A, fails in B at `n := 0`  [kernel-checked]  (found directly; all matchings checked)
+  Premises differ: B covers cases that A excludes (for 2 of 6 examined variable matchings, 4 undecided) ✓
+    Witness: `p := 2`, `q := 3`, `n := 2` satisfies B's premises but not A's (one matching).
+  Conclusions differ without assuming the premises (for 3 of 6 examined variable matchings, 4 undecided) ✓
+    Witness: `p := 1`, `q := 2`, `n := 3` makes A's conclusion true and B's false without assuming the premises (one matching).
+    Witness: `p := 0`, `q := 3`, `n := 2` makes B's conclusion true and A's false without assuming the premises (one matching).
 
 Residual
-  Remaining proposition R: `∀ (n : ℕ), ¬Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1) ↔ Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1)`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is false at `n := 0` (off-domain, not counted as a refutation)  [kernel-checked]  (found directly; search exhaustion unreported)
+  Not applicable: no residual was required.
 
-Structure  [description, not a proof]
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 13. Universe specialization
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_0847`.
+## 14. Decomposition fallback
 
-```text
-Verdict: B is false (universe-specialized evidence for B)  [kernel-checked]  (found directly; search exhaustion unreported)
+Validation suite `valid6`, record `valid_1147`.
 
-Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: false at the certified universe specialization; counterexample: `α := False`  [kernel-checked]  (found directly; search exhaustion unreported)
-
-Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A holds trivially because B is false as a statement about universal validity (universe-specialized evidence for B)  [kernel-checked]  (from checked truth values; no further search needed)
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
-
-Difference
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-
-Residual
-  Not applicable: the statements could not be aligned (all matchings checked).  [description, not a proof]
-
-Structure  [description, not a proof]
-  Not aligned: different numbers of variables (A: 2, B: 1). All matchings checked.
-  A variables: `X : Type u_1`, `x : X`
-  A instances: `inst✝¹ : MetricSpace X`, `inst✝ : ConnectedSpace X`
-  A premises: `hx : ∃ y, x ≠ y`
-  A conclusion: `¬Countable ↑Set.univ`
-  B variables: `α : Sort u_1`
-  B instances: none
-  B premises: none
-  B conclusion: `Uncountable α`
-```
-
-## 14. A specialized implication and specialized equivalence
-
-Validation suite `valid6`, sample `valid_1471`.
-
-```text
-Verdict: B → A proved; A → B open  [kernel-checked]  (found directly for B → A (universe-specialized premise); no reverse proof found within budget; search exhaustion unreported)
+~~~~text
+Verdict: Undecided as whole statements. A and B could not be aligned
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
 
 Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A proved with a universe-specialized premise  [kernel-checked]  (found directly; search exhaustion unreported)
-  No direct proof of A ↔ B at general universes found within budget.  [description, not a proof]
-  A ↔ B proved at a universe specialization  [kernel-checked]  (found directly; search exhaustion unreported)
+  A → B open.
+  B → A open.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `α` ↔ B `X`, A `β` ↔ B `Y`, A `f` ↔ B `f`, A `x` ↔ B `E`  [description, not a proof]
-  Premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Matching 1: component separation undecided (no proof found within budget)  [description, not a proof]
+  Not applicable: the statements could not be aligned.
+  Decomposition did not pass kernel checking for B.
 
 Residual
-  Undecided: reduction produced no smaller certified proposition.  [description, not a proof]
+  Not applicable: the statements could not be aligned.
 
-Structure  [description, not a proof]
+Structure
+  Not aligned: a variable type or conclusion depends on a premise proof. All matchings were checked.
+  Variables
+    A: `F : Type u_1`
+    B: `p : ℕ`
+  Instances
+    A: `inst✝¹ : Field F`, `inst✝ : Fintype F`
+    B: none
+  Premises
+    A: `hF : Fintype.card F = 7`
+    B: `inst✝ : Nat.Prime p`, `hp : p ≠ 2`
+  Conclusion
+    A: `Irreducible (Polynomial.X ^ 2 + 1)`
+    B: `Irreducible (Polynomial.X ^ 2 + 1)` (depends on `inst✝`)
+  Decomposition did not pass kernel checking for B.
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 15. Equivalence with a recorded advisory
+
+Native v2 rerun of FormalRx record `frx_pair_formalrx_2816`. A includes the premise `hn : 0 < n`. B omits it. The report quotes the actual advisory about the scope of the certificate.
+
+~~~~text
+Verdict: A ↔ B proved ✓. Their premises differ ✓
+
+Each statement
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
+
+Relation
+  A → B proved ✓
+  B → A proved ✓
+  A ↔ B has a direct proof ✓
+  Caution: The equivalence certificate compares the closed propositions.
+
+Difference
+  Premises differ: B covers cases that A excludes ✓
+    Witness: `n := 0` satisfies B's premises but not A's.
+  Conclusions: no difference found.
+
+Residual
+  Not applicable: equivalence is already established.
+
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 15. Compilation failure
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Validation suite `valid6`, sample `valid_0051`.
+## 16. A universe-specialized refutation
 
-```text
-Input: B failed to compile; no result available.  [description, not a proof]
-```
+Validation suite `valid6`, record `valid_0847`.
 
-## 16. Environment skipped
-
-Validation suite `valid6`, sample `valid_0540`.
-
-```text
-Input: the environment for A could not be prepared; no result available.  [description, not a proof]
-```
-
-## 17. Watchdog timeout
-
-Historical runtime-status record `Imo1983P3-4`, status `WATCHDOG_TIMEOUT_35M`. This example exercises failure reporting; it does not assert a new v2 crash or timeout.
-
-```text
-Input: comparison timed out; no result available.  [description, not a proof]
-```
-
-## 18. Worker exit with a signal
-
-Historical runtime-status record `Imo1978P5-1`, status `CRASH_RC_-9`. This example exercises failure reporting; it does not assert a new v2 crash or timeout.
-
-```text
-Input: comparison process exited unexpectedly; no result available.  [description, not a proof]
-```
-
-## 19. Supervised process crash
-
-Historical runtime-status record `frx_pair_formalrx_0833`, status `PROCESS_CRASHED`. This example exercises failure reporting; it does not assert a new v2 crash or timeout.
-
-```text
-Input: comparison process exited unexpectedly; no result available.  [description, not a proof]
-```
-
-## 20. Verdict in isolation
-
-Same B-suite record `orig_vs_ver_147`.
-
-```text
-Verdict: undecided (no whole-statement verdict certified within budget)  [description, not a proof]
-```
-
-## 21. Truth and relation in isolation
-
-Same B-suite record `orig_vs_ver_147`.
-
-```text
-Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
-
-Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
-```
-
-## 22. Residual in isolation
-
-Same B-suite record `orig_vs_ver_147`.
-
-```text
-Residual
-  Remaining proposition R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is false at `z := 0` (in-domain)  [kernel-checked]  (found directly; search exhaustion unreported)
-```
-
-## 23. All selected sections, omit_empty=False
-
-Same B-suite record `orig_vs_ver_147`.
-
-```text
-Verdict: undecided (no whole-statement verdict certified within budget)  [description, not a proof]
+~~~~text
+Verdict: B is false (universe specialization for B) ✓. A and B could not be aligned
 
 Each statement
-  A: undecided (none found within budget)  [description, not a proof]
-  B: undecided (none found within budget)  [description, not a proof]
+  A  undecided (none found within budget)
+  B  false at the certified universe specialization — counterexample: `α := False` ✓
 
 Relation
-  A → B open (no proof found within budget)  [description, not a proof]
-  B → A open (no proof found within budget)  [description, not a proof]
-  No direct proof of A ↔ B found within budget.  [description, not a proof]
+  A → B open.
+  B → A holds trivially because B is false at the certified universe specialization.
+  No direct proof of A ↔ B was found.
 
 Difference
-  Matching search: all matchings checked.  [description, not a proof]
-  Matching 1: A `z` ↔ B `z`  [description, not a proof]
-  Conclusions on shared premises: A → B proved, B → A proved (component search)  [description, not a proof]
-  Unconditional conclusions: A → B proved, B → A proved (component search)  [description, not a proof]
-  Matching 1: component separation undecided (no proof found within budget)  [description, not a proof]
+  Not applicable: the statements could not be aligned.
 
 Residual
-  Remaining proposition R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is false at `z := 0` (in-domain)  [kernel-checked]  (found directly; search exhaustion unreported)
+  Not applicable: the statements could not be aligned.
 
-Structure  [description, not a proof]
+Structure
+  Not aligned: different numbers of variables (A: 2, B: 1). All matchings were checked.
+  Variables
+    A: `X : Type u_1`, `x : X`
+    B: `α : Sort u_1`
+  Instances
+    A: `inst✝¹ : MetricSpace X`, `inst✝ : ConnectedSpace X`
+    B: none
+  Premises
+    A: `hx : ∃ y, x ≠ y`
+    B: none
+  Conclusion
+    A: `¬Countable ↑Set.univ`
+    B: `Uncountable α`
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+## 17. An implication with a specialized premise
+
+Validation suite `valid6`, record `valid_1471`.
+
+~~~~text
+Verdict: B → A proved with a universe-specialized premise ✓, A → B open
+
+Each statement
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
+
+Relation
+  A → B open.
+  B → A proved with a universe-specialized premise ✓
+  No direct proof of A ↔ B at general universes was found.
+  A universe-specialized equivalence certificate is recorded separately.
+
+Difference
+  Premises: no difference found.
+  Conclusions: no difference found.
+
+Residual
+  No smaller certified residual was found.
+
+Structure
   Not applicable: the statements were aligned.
-```
 
-## 24. All selected sections, omit_empty=True
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
 
-Same B-suite record `orig_vs_ver_147`.
+## 18. Compilation failure
 
-```text
+Validation suite `valid6`, record `valid_0051`.
+
+~~~~text
+Input: B failed to compile; no result available.
+~~~~
+
+## 19. Environment skipped
+
+Validation suite `valid6`, record `valid_0540`.
+
+~~~~text
+Input: the environment for A could not be prepared; no result available.
+~~~~
+
+## 20. Watchdog timeout
+
+Archived runtime status `WATCHDOG_TIMEOUT_35M` in `Imo1983P3-4`. These compatibility examples use historical failure records.
+
+~~~~text
+Input: comparison timed out; no result available.
+~~~~
+
+## 21. Worker exit with a signal
+
+Archived runtime status `CRASH_RC_-9` in `Imo1978P5-1`. These compatibility examples use historical failure records.
+
+~~~~text
+Input: comparison process exited unexpectedly; no result available.
+~~~~
+
+## 22. Supervised process crash
+
+Archived runtime status `PROCESS_CRASHED` in `frx_pair_formalrx_0833`. These compatibility examples use historical failure records.
+
+~~~~text
+Input: comparison process exited unexpectedly; no result available.
+~~~~
+
+## Independent module selections
+
+Each rendering below uses the same B-suite sample `orig_vs_ver_147`.
+
+### Verdict
+
+~~~~text
+Verdict: Undecided as whole statements. The aligned premises and conclusions differ ✓
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+### Truth and relation
+
+~~~~text
+Each statement
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
+
+Relation
+  A → B open.
+  B → A open.
+  No direct proof of A ↔ B was found.
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+### Residual
+
+~~~~text
 Residual
-  Remaining proposition R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`  [description, not a proof]
-  R is exact for equivalence of the aligned premises and conclusions  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is sufficient for A ↔ B  [kernel-checked]  (found directly; search exhaustion unreported)
-  R is false at `z := 0` (in-domain)  [kernel-checked]  (found directly; search exhaustion unreported)
-```
+  R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is false at `z := 0`, so the aligned premises and conclusions differ ✓
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+### All sections, omit_empty=False
+
+~~~~text
+Verdict: Undecided as whole statements. The aligned premises and conclusions differ ✓
+
+Each statement
+  A  undecided (none found within budget)
+  B  undecided (none found within budget)
+
+Relation
+  A → B open.
+  B → A open.
+  No direct proof of A ↔ B was found.
+
+Difference
+  Premises: no difference found.
+  Conclusions: no difference found.
+
+Residual
+  R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is false at `z := 0`, so the aligned premises and conclusions differ ✓
+
+Structure
+  Not applicable: the statements were aligned.
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~
+
+### All sections, omit_empty=True
+
+~~~~text
+Verdict: Undecided as whole statements. The aligned premises and conclusions differ ✓
+
+Residual
+  R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`
+  The aligned premises and conclusions are equivalent exactly when R holds ✓
+  R is sufficient for A ↔ B ✓
+  R is false at `z := 0`, so the aligned premises and conclusions differ ✓
+
+✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+~~~~

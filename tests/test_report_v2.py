@@ -1,216 +1,256 @@
 import copy
 import io
 import json
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 import unittest
 
+from scripts.report_v2 import COMPACT_LEGEND, LEGEND, MARK, SECTIONS, normalize, read_records, render
 from scripts.judge_v2 import build_prompt
-from scripts.report_v2 import CHECKED, DESCRIPTION, SECTIONS, normalize, read_records, render
+
+C = {"certKind": "some_fact", "theoremType": "True", "kernelVerified": True}
+NEG = dict(C, certKind="negated_residual_formula", theoremType="¬False")
+W = {"certificate": C, "target": "ASSUMPTIONS", "holdsIn": "B", "failsIn": "A",
+     "assignment": [{"var": "n", "type": "ℕ", "value": "0"}]}
+MATCH = {"components": {"variableMap": [{"var_a": "n", "var_b": "k"}],
+                         "separationWitnesses": [W], "aAssumptionsImplyB": "PROVED",
+                         "bAssumptionsImplyA": "DISPROVED"}, "refutation_cert": C}
+RR = {"status": "REDUCED", "targetKind": "CONTRACT", "exactness": "EXACT", "residualStmt": "False",
+      "exactTargetCert": C, "sufficiencyCert": C, "exactRefuteCert": NEG, "refuted": True,
+      "refuteStatus": "REFUTED_IN_DOMAIN", "refuteAssignments": [{"var": "n", "value": "0"}]}
+PAIR = {"verdict": "BOTH_TRUE", "kernelCert": C,
+        "statementTruth": {k: {"source": "standalone", "status": "PROVED_TRUE", "certificate": C} for k in ("left","right")},
+        "logicalRelation": {"certificate": C, "aImpliesBByTruth": True, "bImpliesAByTruth": True,
+                            "bImpliesACert": C},
+        "structuralDiff": {"aligned": True, "alignmentsChecked": 1, "allAlignmentsComplete": True,
+                           "correspondences": [MATCH], "residual": RR}}
 
 
-CERT = {"kernelVerified": True, "certKind": "example_proof", "theoremType": "True"}
-BINDING = {"var": "n", "value": "0", "type": "ℕ"}
-WITNESS = {"target": "ASSUMPTIONS", "holdsIn": "A", "failsIn": "B",
-           "assignment": [BINDING], "certificate": CERT}
-EXAMPLE = {
-    "verdict": "RIGHT_FALSIFIED", "kernelCert": CERT,
-    "statementTruth": {
-        "left": {"status": "OPEN"},
-        "right": {"status": "REFUTED_FALSE", "certificate": CERT, "universeSpecialized": True,
-                  "source": "standalone", "witness": "S₂ = misleading", "assignments": [BINDING]}},
-    "logicalRelation": {"aImpliesB": "PROVED", "aImpliesBCert": CERT,
-                        "bImpliesA": "PROVED_TRIVIALLY", "bImpliesAByTruth": True},
-    "structuralDiff": {
-        "aligned": True, "alignmentsChecked": 1, "allAlignmentsComplete": False,
-        "leftDecompositionKernelChecked": False,
-        "correspondences": [{"components": {"variableMap": [{"var_a": "n", "var_b": "k"}],
-                                            "separationWitnesses": [WITNESS]}}],
-        "residual": {"status": "REDUCED", "targetKind": "CONTRACT", "residualStmt": "x.left_inv",
-                     "sufficiencyCert": CERT, "exactTargetCert": CERT, "refuteStatus": "REFUTED_OFF_DOMAIN",
-                     "exactRefuteCert": CERT, "refuteAssignments": [BINDING]}}}
-
-
-def only(record, *names, **options):
-    return render(record, sections=names, **options)
+def text(r, *sections, **kwargs):
+    result = render(r, sections=sections, **kwargs)
+    for legend in (LEGEND, COMPACT_LEGEND):
+        result = result.removesuffix("\n\n" + legend)
+    return result
 
 
 class ReportTest(unittest.TestCase):
-    def test_normalization_determinism_and_no_mutation(self):
-        before = copy.deepcopy(EXAMPLE)
-        for section in SECTIONS:
-            for verbose in (True, False):
-                for omit in (True, False):
-                    opts = dict(verbose=verbose, omit_empty=omit)
-                    self.assertEqual(only(EXAMPLE, section, **opts), only(normalize(EXAMPLE), section, **opts))
-        self.assertEqual(EXAMPLE, before)
-        self.assertEqual(render(EXAMPLE), render(EXAMPLE, reversed(SECTIONS)))
-        self.assertEqual(render(EXAMPLE, []), "")
+    def test_coverage_selection_spelling_and_determinism(self):
+        before = copy.deepcopy(PAIR)
+        for sections in (SECTIONS, *[(x,) for x in SECTIONS]):
+            for compact in (True, False):
+                for verbose in (True, False):
+                    for omit in (True, False):
+                        cfg = dict(compact=compact, verbose=verbose, omit_empty=omit)
+                        self.assertEqual(render(PAIR, sections, **cfg), render(normalize(PAIR), reversed(sections), **cfg))
+        self.assertEqual(PAIR, before)
+        self.assertEqual(render({}, []), "")
         with self.assertRaises(ValueError):
-            only(EXAMPLE, "guess")
+            render({}, ["other"])
 
-    def test_verdict(self):
-        self.assertIn("B is false", only(EXAMPLE, "verdict"))
-        self.assertIn("universe-specialized", only(EXAMPLE, "verdict"))
-        self.assertNotIn(CHECKED, only({"verdict": "EQUIVALENT"}, "verdict"))
-        self.assertIn("undecided", only({"verdict": "UNKNOWN"}, "verdict"))
-        conflict = {"verdict": "EQUIVALENT", "kernel_cert": {"kernel_verified": False}, "has_cert": True}
-        self.assertNotIn(CHECKED, only(conflict, "verdict"))
-        self.assertIn("A → B proved; B → A open", only({"verdict": "IMPLIES_LEFT_ONLY", "has_cert": True}, "verdict"))
+    def test_verdict_preserves_whole_judgment_and_structural_fact(self):
+        line = text(PAIR, "verdict")
+        self.assertIn("A and B are both true ✓", line)
+        self.assertIn("Their premises differ ✓", line)
+        r = dict(PAIR, verdict="UNKNOWN", kernelCert=None)
+        self.assertIn("Undecided as whole statements", text(r, "verdict"))
+        self.assertNotIn("Undecided", text(r, "verdict", compact=True))
+        self.assertNotIn("both true", text(r, "verdict", compact=True))
 
-    def test_truth(self):
-        out = only(EXAMPLE, "truth")
-        self.assertIn("A: undecided (none found within budget)", out)
-        self.assertIn("B: false at the certified universe specialization", out)
-        self.assertIn("n := 0", out)
-        self.assertNotIn("misleading", out)
-        r = {"statement_truth": {"left": {"status": "VACUOUS_TRUE", "has_cert": True},
-                                 "right": {"status": "REFUTED_FALSE", "has_cert": True,
-                                           "source": "derived_from_implication"}}}
-        self.assertIn("premises cannot hold together", only(r, "truth"))
-        self.assertIn("derived from an implication", only(r, "truth"))
-        self.assertIn("no concrete assignment", only(r, "truth"))
-        self.assertNotIn("counterexample:", only(r, "truth"))
+    def test_truth_falsity_vacuity_unknown_and_provenance(self):
+        r = {"statementTruth": {"left": {"status": "REFUTED_FALSE", "certificate": C, "universeSpecialized": True,
+                    "assignments": W["assignment"], "witness": "S₁ SECRET", "source": "derived_from_implication"},
+                "right": {"status": "VACUOUS_TRUE", "vacuityCertificate": C}}}
+        out = text(r, "truth")
+        for label in ("derived from an implication", "n := 0", "universe specialization", "its premises cannot hold together"):
+            self.assertIn(label, out)
+        self.assertNotIn("SECRET", out)
+        r["statementTruth"]["right"] = {"status": "OPEN"}
+        self.assertIn("undecided (none found within budget)", text(r, "truth"))
+        self.assertNotIn("undecided", text(r, "truth", compact=True))
+        r["statementTruth"]["left"]["certificate"] = dict(C, kernelVerified=False)
+        self.assertEqual(text(r, "truth", compact=True), "")
 
-    def test_relation(self):
-        out = only(EXAMPLE, "relation")
-        self.assertIn("A → B proved", out)
-        self.assertIn("B → A holds trivially because B is false", out)
-        self.assertIn("No direct proof", out)
-        r = {"logical_relation": {"advisory_warning": "An aligned clause was dropped.", "equiv_cert": CERT,
-                                  "a_implies_b_by_truth": True, "b_implies_a_by_truth": True},
-             "statement_truth": {k: {"status": "PROVED_TRUE", "has_cert": True} for k in ("left", "right")}}
-        self.assertIn("A ↔ B proved directly", only(r, "relation"))
-        self.assertEqual(only(r, "relation").count("holds trivially because both are true"), 2)
-        self.assertIn("clause was dropped", only(r, "relation"))
-        r["logical_relation"] = {"a_implies_b": "UNPROVED", "b_implies_a": "UNPROVED"}
-        self.assertNotIn(CHECKED, only(r, "relation"))
-        self.assertIn("open", only(r, "relation"))
+    def test_relation_merges_provenance_and_excludes_boolean_claims(self):
+        out = text(PAIR, "relation")
+        self.assertEqual(out.count("B → A"), 1)
+        self.assertIn("holds trivially because both are true", out)
+        self.assertNotIn("holds trivially", text(PAIR, "relation", compact=True))
+        r = copy.deepcopy(PAIR)
+        r["logicalRelation"] = {"aImpliesBCert": C, "advisoryWarning": "The closed propositions were compared."}
+        self.assertIn("A → B proved ✓", text(r, "relation"))
+        self.assertIn("B → A open", text(r, "relation"))
+        self.assertIn("closed propositions", text(r, "relation"))
+        self.assertNotIn("Caution", text(r, "relation", compact=True))
+        r["logicalRelation"] = {"aImpliesB": "PROVED", "bImpliesA": "DISPROVED"}
+        self.assertNotIn(MARK, text(r, "relation"))
+        self.assertNotIn("proved", text(r, "relation").lower())
+        r["logicalRelation"]["equivCert"] = C
+        self.assertIn("direct proof ✓", text(r, "relation"))
 
-    def test_universe_scope_is_local_to_each_proof(self):
-        cert = dict(CERT, certKind="one_way_level_specialized_imp")
-        r = {"verdict": "IMPLIES_RIGHT_ONLY", "kernelCert": cert, "levelSpecializedEquiv": True,
-             "levelSpecializedEquivCert": CERT,
-             "logicalRelation": {"bImpliesACert": cert, "bImpliesA": "PROVED"}}
-        self.assertIn("universe-specialized premise", only(r, "verdict"))
-        out = only(r, "relation")
-        self.assertIn("B → A proved with a universe-specialized premise", out)
-        self.assertIn("A ↔ B proved at a universe specialization", out)
-        self.assertNotIn("A ↔ B proved directly", out)
+    def test_specialized_equivalence_and_implication(self):
+        c = dict(C, certKind="one_way_level_specialized_imp")
+        r = {"verdict": "IMPLIES_RIGHT_ONLY", "kernelCert": c, "levelSpecializedEquiv": True,
+             "levelSpecializedEquivCert": C, "logicalRelation": {"bImpliesACert": c}}
+        self.assertIn("universe-specialized premise", text(r, "verdict"))
+        self.assertIn("at a universe specialization", text(r, "relation"))
+        self.assertIn("at general universes", text(r, "relation"))
+        self.assertNotIn("only", text(r, "relation"))
 
-    def test_difference(self):
-        out = only(EXAMPLE, "difference")
-        self.assertIn("matching search truncated at its budget", next(line for line in out.splitlines() if "Separation witness" in line))
-        self.assertIn("decomposition did not pass", out)
-        self.assertIn("holds in A, fails in B", out)
-        self.assertNotIn("Matching 1 is refuted", out)
-        unproved = {"structural_diff": {"aligned": True, "correspondences": [{"components": {}}]}}
-        self.assertIn("undecided", only(unproved, "difference"))
-        r = copy.deepcopy(EXAMPLE)
-        r["structuralDiff"]["correspondences"][0]["components"]["separationWitnesses"][0]["certificate"] = None
-        self.assertNotIn("Separation witness", only(r, "difference"))
-        self.assertEqual(only(r, "difference", omit_empty=True), "")
+    def test_partial_and_exhaustive_matching(self):
+        r = copy.deepcopy(PAIR)
+        s = r["structuralDiff"]
+        s["residual"] = None
+        s.update(correspondences=[MATCH, {}], alignmentsChecked=2, allAlignmentsComplete=False)
+        for compact in (True, False):
+            out = text(r, "difference", compact=compact)
+            self.assertIn("1 of 2 examined", out)
+            self.assertIn("undecided", out)
+            self.assertIn("truncated", out)
+            self.assertNotIn("DISPROVED", out)
+        self.assertIn("DISPROVED", text(r, "difference", verbose=True))
+        s.update(correspondences=[MATCH, MATCH], allAlignmentsComplete=True)
+        self.assertIn("all 2 ways of matching", text(r, "difference"))
+        self.assertEqual(text(r, "difference").count("Witness:"), 1)
+        s["correspondences"] = [{"components": MATCH["components"] | {"separationWitnesses": []}}]
+        self.assertEqual(text(r, "difference", compact=True), "")
+        self.assertNotIn("proved", text(r, "difference").lower())
 
-    def test_residual(self):
-        out = only(EXAMPLE, "residual")
-        for expected in ("R is exact for equivalence of the aligned premises", "sufficient for A ↔ B",
-                         "off-domain, not counted as a refutation", "x.left_inv"):
-            self.assertIn(expected, out)
-        r = copy.deepcopy(EXAMPLE)
+    def test_disjointness_is_not_a_separation(self):
+        r = {"verdict": "UNKNOWN", "structural_diff": {"aligned": True, "correspondences": [
+            {"relation": "DISJOINT_CONCLUSIONS", "relation_cert": C}]}}
+        self.assertIn("disjoint", text(r, "difference"))
+        self.assertNotIn("differ", text(r, "verdict").lower())
+        self.assertNotIn("matching 1", text(r, "difference").lower())
+
+    def test_residual_targets_witnesses_and_bridges(self):
+        for kind, expected in (("CONTRACT","aligned premises and conclusions differ"),
+                               ("CLOSED_IFF","A and B are not equivalent"),
+                               ("LOGICAL","not pointwise equivalent")):
+            rr = dict(RR, targetKind=kind)
+            r = {"residual": rr}
+            for compact in (False,True):
+                out = text(r, "residual", compact=compact)
+                self.assertIn(expected, out)
+                self.assertIn("R: ", out)
+                self.assertIn("n := 0", out)
+            self.assertLess(out.index("R:"), out.index("exactly when"))
+        rr = dict(RR, exactness="LOSSY", exactTargetCert=None)
+        out = text({"residual": rr}, "residual")
+        self.assertIn("R is false", out)
+        self.assertIn("does not settle", out)
+        self.assertNotIn("differ", out)
+        self.assertNotIn("not equivalent", out)
+        rr["exactRefuteCert"] = dict(NEG, theoremType="¬True")
+        self.assertIn("R is open", text({"residual": rr}, "residual"))
+        self.assertNotIn("R is false", text({"residual": rr}, "residual"))
+        r = {"residual": dict(RR, refuteStatus="REFUTED_OFF_DOMAIN", refuted=False)}
+        self.assertIn("off-domain, not counted as a refutation", text(r, "residual"))
+        self.assertNotIn("differ", text(r, "residual"))
+        rr = {"status":"TRIVIAL_TRUE","residualStmt":"True"}
+        self.assertNotIn("True", text({"residual": rr}, "residual"))
+
+    def test_structure_scope_and_decomposition(self):
+        s = {"aligned": False, "observation": {"reason": "no_type_compatible_mapping", "enumeration_exhausted": False,
+             "left": {"variables": [{"name": "n","type":"ℕ"}], "conclusion": "n = n"},
+             "right": {"variables": [], "conclusion": "True"}}, "right_decomposition_kernel_checked": False}
+        r = {"structural_diff":s}
+        self.assertIn("none found within budget", text(r, "structure"))
+        self.assertNotIn("no compatible matching exists", text(r, "structure"))
+        s["observation"]["enumeration_exhausted"] = True
+        out = text(r, "structure")
+        for val in ("no compatible matching exists", "Instances", "Premises", "Conclusion", "A: ", "B: "):
+            self.assertIn(val, out)
+        self.assertNotIn(MARK, out)
+        self.assertIn("kernel checking for B", text(r, "difference"))
+        self.assertIn("kernel checking for B", out)
+        self.assertEqual(text(r, "structure", compact=True), "")
+        s["observation"]["reason"] = "alignment_not_attempted"
+        self.assertIn("not attempted", text(r, "residual"))
+
+    def test_lean_terms_and_verbose_isolation(self):
+        r = copy.deepcopy(PAIR)
+        r["structuralDiff"]["residual"]["residualStmt"] = 'left_inv 名 = "a  b"'
+        out = text(r, "residual")
+        for fragment in ("left_inv", '"a  b"', r"\u540d"):
+            self.assertIn(fragment, out)
+        self.assertNotIn("名", out)
+        self.assertNotIn("some_fact", text(r, "truth"))
+        self.assertIn("some_fact", text(r, "truth", verbose=True))
+        self.assertNotIn("left_inv", text(r, "truth", verbose=True))
+        self.assertNotIn("some_fact", text(r, "truth", verbose=True, compact=True))
+
+    def test_status_and_empty_modules(self):
+        for status, word in (("PRED_COMPILE_ERROR","B failed"), ("REF_ENV_SKIPPED","environment for A"),
+                             ("WATCHDOG_TIMEOUT_35M","timed out"), ("TIMEOUT_2S","timed out"),
+                             ("CRASH_RC_-9","exited"), ("PROCESS_CRASHED","exited"), ("FUTURE_FAILURE","did not complete")):
+            for key in SECTIONS:
+                out = render({"status": status}, [key], compact=True)
+                self.assertIn(word, out)
+                self.assertEqual(len(out.splitlines()), 1)
+                self.assertNotIn(MARK,out)
+        for key in SECTIONS:
+            self.assertTrue(text({}, key))
+            self.assertEqual(text({}, key, compact=True), "")
+            self.assertEqual(text({}, key, omit_empty=True), "")
+        self.assertTrue(render(PAIR).endswith(LEGEND))
+        self.assertTrue(render(PAIR,compact=True).endswith(COMPACT_LEGEND))
+
+    def test_judge_excludes_open_and_off_domain_residuals_by_default(self):
+        r = copy.deepcopy(PAIR)
+        def prompt(**options):
+            return build_prompt("p", "q", r, reference_side="B", **options)
+        self.assertIn("Residual", prompt())
         rr = r["structuralDiff"]["residual"]
-        rr.update(refuteStatus="REFUTED_IN_DOMAIN", exactTargetCert=None)
-        self.assertNotIn("R is exact", only(r, "residual"))
-        self.assertIn("(in-domain)", only(r, "residual"))
-        rr["exactRefuteCert"] = None
-        self.assertNotIn("R is false", only(r, "residual"))
-        self.assertIn("Refutation undecided", only(r, "residual"))
-        for status, text in (("TRIVIAL_TRUE", "True"), ("UNREDUCED", "no smaller"), ("NOT_APPLICABLE", "Not applicable")):
-            rr["status"] = status
-            self.assertIn(text, only(r, "residual"))
+        rr.update(refuteStatus="REFUTED_OFF_DOMAIN",refuted=False)
+        self.assertNotIn("Residual", prompt())
+        self.assertIn("off-domain", prompt(sections=["residual"]))
+        rr.update(refuteStatus=None,exactRefuteCert=None)
+        self.assertNotIn("Residual", prompt())
+        self.assertIn("R:", prompt(sections=["residual"]))
+        self.assertIn("B is the reference", prompt())
+        self.assertNotIn("reference", render(r))
+        self.assertNotIn("Recorded details", prompt())
 
-    def test_unaligned_structure_and_missing_search(self):
-        r = {"structural_diff": {"aligned": False, "observation": {"reason": "object_variable_count_mismatch",
-             "enumeration_exhausted": True, "left": {"variables": [{"name": "a", "type": "α"}],
-             "instances": [], "premises": [], "conclusion": "a = a"},
-             "right": {"variables": [], "instances": [], "premises": [], "conclusion": "False"}},
-             "right_decomposition_kernel_checked": False}}
-        out = only(r, "structure")
-        self.assertIn("All matchings checked", out)
-        self.assertIn("A: 1, B: 0", out)
-        self.assertIn("B instances: none", out)
-        self.assertIn("B: decomposition did not pass", out)
-        self.assertLess(out.index("A conclusion:"), out.index("B variables:"))
-        for section in ("difference", "residual"):
-            self.assertIn("could not be aligned", only(r, section))
-        self.assertIn("statements were aligned", only(EXAMPLE, "structure"))
-        r["structural_diff"]["observation"].update(reason="alignment_not_attempted", enumeration_exhausted=None)
-        self.assertIn("not attempted", only(r, "residual"))
-        self.assertNotIn("All matchings checked", only(r, "structure"))
-        self.assertEqual(only(r, "structure", omit_empty=True), "")
+    def test_component_certificates_respect_their_logical_scope(self):
+        for kind, message in (("pointwise_equiv", "pointwise equivalent"),
+                              ("contrapositive_equiv", "contrapositives"),
+                              ("aligned_iff", "a proof of A ↔ B"),
+                              ("contract_equiv", "premises and conclusions are equivalent")):
+            row = {"structuralDiff": {"aligned": True, "alignmentsChecked": 1, "correspondences": [
+                {"relation": "ALIGNED_EQUIVALENT", "relationCert": dict(C, certKind=kind)}]}}
+            output = text(row, "difference", compact=True)
+            self.assertIn(message + " ✓", output)
+            if kind != "contract_equiv":
+                self.assertNotIn("premises and conclusions are equivalent", output)
+        unconditional = dict(W, target="CONCLUSIONS_UNCONDITIONAL")
+        row = {"structuralDiff": {"aligned": True, "allAlignmentsComplete": True,
+              "correspondences": [MATCH, {"components": {"separationWitnesses": [unconditional]}}]}}
+        self.assertIn("1 undecided", text(row, "difference", compact=True))
 
-    def test_unavailable_and_input_status(self):
-        for section in SECTIONS:
-            with self.subTest(section=section):
-                self.assertTrue(only({}, section))
-                self.assertNotIn(CHECKED, only({}, section))
-                self.assertEqual(only({}, section, omit_empty=True), "")
-                self.assertIn("no result available", only({"status": "PRED_COMPILE_ERROR"}, section))
-        for status, phrase in (("PRED_COMPILE_ERROR", "B failed"), ("REF_ENV_SKIPPED", "environment for A"),
-                               ("WATCHDOG_TIMEOUT_35M", "timed out"), ("TIMEOUT_2S", "timed out"),
-                               ("CRASH_RC_-9", "exited"), ("PROCESS_CRASHED", "exited"), ("NEW_CODE", "did not complete")):
-            out = render({"status": status, "explanation": "hidden"}, omit_empty=True)
-            self.assertIn(phrase, out)
-            self.assertEqual(len(out.splitlines()), 1)
-            self.assertNotIn(status, out)
-            self.assertNotIn(CHECKED, out)
+    def test_real_kernel_residual_fixtures(self):
+        fixtures = Path(__file__).parent / "fixtures" / "residual_report_examples.json"
+        cases = json.loads(fixtures.read_text())
+        for mode in ({}, {"compact": True}, {"verbose": True}):
+            self.assertIn("A and B are not equivalent ✓", text(cases["whole"], "residual", **mode))
+            out = text(cases["sufficient"], "residual", **mode)
+            self.assertIn("does not settle A ↔ B ✓", out)
+            self.assertNotIn("not equivalent", out)
+            self.assertNotIn("differ", out)
+        bad = copy.deepcopy(cases["sufficient"])
+        bad["structural_diff"]["residual"]["exactRefuteCert"]["theoremType"] = "¬True"
+        self.assertNotIn("Residual", build_prompt("True", "True", bad, reference_side="A"))
 
-    def test_opaque_lean_terms_keep_identifiers_and_literal_whitespace(self):
-        r = copy.deepcopy(EXAMPLE)
-        value = 'left_inv 名 = "a  b"'
-        r["structuralDiff"]["residual"]["residualStmt"] = value
-        text = only(r, "residual")
-        self.assertIn('left_inv', text)
-        self.assertIn('"a  b"', text)
-        self.assertIn(r"\u540d", text)
-        self.assertNotIn("名", text)
-        self.assertEqual(r["structuralDiff"]["residual"]["residualStmt"], value)
-
-    def test_verbose_and_selection(self):
-        self.assertNotIn("example_proof", render(EXAMPLE))
-        self.assertIn("example_proof", only(EXAMPLE, "truth", verbose=True))
-        self.assertIn("theorem_type", only(EXAMPLE, "truth", verbose=True))
-        self.assertNotIn("x.left_inv", only(EXAMPLE, "truth", verbose=True))
-        self.assertNotIn("Each statement", only(EXAMPLE, "residual"))
-        self.assertNotIn("Structure", render(EXAMPLE, omit_empty=True))
-        self.assertIn(DESCRIPTION, only(EXAMPLE, "structure"))
-
-    def test_compare_wrapper_reads_actual_json_and_propagates_failure(self):
+    def test_cli_and_streaming(self):
+        self.assertEqual(len(list(read_records(io.StringIO('{"status": "X"}\n{"status": "Y"}\n')))),2)
+        self.assertEqual(list(read_records(io.StringIO(json.dumps(PAIR, indent=2)))),[PAIR])
         tool = Path(__file__).resolve().parents[1] / "scripts/report_v2.py"
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "stat-diff"
-            binary.write_text("#!/bin/sh\n"
-                              'test "$1" = compare && test "$2" = --json || exit 8\n'
-                              'test "$3" = fail && exit 7\n'
-                              "echo '{}'\n")
+            binary.write_text("#!/bin/sh\ntest \"$2\" = --json || exit 8\ntest \"$3\" = fail && exit 7\necho '{}'\n")
             binary.chmod(0o755)
-            command = [sys.executable, str(tool), "--sections", "verdict", "compare", "--bin", str(binary)]
-            out = subprocess.run(command + ["p", "q"], text=True, capture_output=True)
-            self.assertEqual(out.returncode, 0, out.stderr)
-            self.assertEqual(out.stdout.strip(), only({"verdict": "UNKNOWN"}, "verdict"))
-            self.assertEqual(subprocess.run(command + ["fail", "q"]).returncode, 7)
-
-    def test_judge_and_io(self):
-        rows = list(read_records(io.StringIO('{"verdict":"UNKNOWN"}\n{"status":"TIMEOUT_1S"}\n')))
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(list(read_records(io.StringIO(json.dumps(EXAMPLE, indent=2)))), [EXAMPLE])
-        r = dict(EXAMPLE, dataset_correct=False, explanation="SECRET", witnesses=["SECRET"])
-        p = build_prompt("p", "q", r, reference_side="B", sections=("truth",))
-        self.assertIn("B is the reference", p)
-        self.assertIn(only(r, "truth", omit_empty=True), p)
-        self.assertNotIn("reference", only(r, "truth"))
-        self.assertNotIn("SECRET", p)
-        self.assertNotIn("Residual", p)
-        with self.assertRaises(ValueError):
-            build_prompt("p", "q", r, reference_side="C")
+            cmd = [sys.executable, str(tool), "--sections", "verdict", "compare", "--bin", str(binary)]
+            result = subprocess.run(cmd+["p","q"], text=True, capture_output=True,check=True)
+            self.assertEqual(result.stdout.strip(), render({}, ["verdict"]))
+            self.assertEqual(subprocess.run(cmd+["fail","q"]).returncode,7)
