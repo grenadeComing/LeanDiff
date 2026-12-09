@@ -43,18 +43,48 @@ mkdir -p "$IN" "$OUT"
 
 ## 2. 准备输入并校验
 
-发布包提供 SHA-256 和验收指纹。实验输入由操作者从已有归档或对应上游取得。将下表文件按 `inputs.sha256` 中的相对路径放入 `$IN`。已有 GCS 输入包可用 `gcloud storage rsync --recursive "$INPUT_GCS_PREFIX" "$IN"` 拉取。[完整输入 SHA-256](inputs.sha256) · [Cloud Storage rsync](https://docs.cloud.google.com/sdk/gcloud/reference/storage/rsync)
+所有相对目标路径均从 VM 上的 `$IN`（默认为 `$HOME/leandiff-inputs`）算起。表中的文件名直接放在该目录下，Beyond Compilation 的四个文件保留 `beyond/` 子目录。公开仓库提供 SHA-256 和逐题验收指纹，数据从下表的实验归档或指定上游取得。[18 份输入的完整清单](inputs.sha256)
 
-| 实验 | 输入与条数 | 实验归档中的来源 |
+| 数据来源与版本 | 实验归档中的源目录 | VM 上的目标，相对于 `$IN/` |
 |---|---|---|
-| 验收 A / B | `group_a_valid_false_unrefuted_40.jsonl` 40，`group_b_valid_exact_unrefuted_22.jsonl` 22 | `results/pass2_prototype/manifests/`，有 12 个相同 ID |
-| 验收回归 | `proofnetverif_valid_200_v2.jsonl` 200 | `data/` 固定清单 |
-| ProofNetVerif | `proofnetverif_valid_full.jsonl` 2300，`proofnetverif_test_full.jsonl` 1452 | `data/`，上游 PAug/ProofNetVerif；1276 是 v1 测试集成功加载对数 |
-| ProofNet-Verified | `task2_single_{orig,sharp}_367.jsonl`，`task3_pair_{orig,sharp}_vs_verified_367.jsonl`，每个 367 | `data/stage1/`，单句与成对输入形状不同 |
-| FormalRx simple-header | `frx_simple_1776.jsonl` 1776 | `data/formalrx/`，保留原始 header；5239 是较大的候选全集 |
-| SemantEq-Verif | `semanteq_verif_226.jsonl` 226 | 由上游 v1.4.2 重建，见下方命令 |
-| 单句消融和外部对照 | `sanity_unique_stmts.jsonl`、`atp_unique_stmts.jsonl` 各 4732 个唯一命题，`manifest_map.json` 映射回成对样本 | `results/postfreeze_supplement/inputs/` |
-| Beyond Compilation 审计 | `beyond/benchmark/benchmark.jsonl`、`beyond/translations/agent_outputs.jsonl` 各 227，另含 `known_issues.csv` 和 `release_manifest.json` | `grenadeComing/beyond-compilation-benchmark` 同名子路径，源提交 `12495cea1e327be776ea3c428eeb64dca50095ec` |
+| A、B 验收集，来自 367 对原命题与修正版的固定验证 ID，分别为 40、22 对 | `results/pass2_prototype/manifests/` | `group_a_valid_false_unrefuted_40.jsonl`、`group_b_valid_exact_unrefuted_22.jsonl` |
+| 200 对固定回归集，取自 ProofNetVerif valid | `data/` | `proofnetverif_valid_200_v2.jsonl` |
+| ProofNetVerif 全量 valid 2300 对、test 1452 对。冻结 JSONL 含 `nl_statement`。[上游 Parquet](https://huggingface.co/datasets/PAug/ProofNetVerif) | `data/` | `proofnetverif_valid_full.jsonl`、`proofnetverif_test_full.jsonl` |
+| ProofNet-Verified，按题对齐的原命题、ProofNet# 和专家修正版；四份输入各 367 条。[上游固定版本](https://github.com/marcusm117/ProofNet-Verified/tree/57c4e00534b242138713909050dcaf2162e34c4b) | `data/stage1/` | `task2_single_{orig,sharp}_367.jsonl`、`task3_pair_{orig,sharp}_vs_verified_367.jsonl` |
+| FormalRx-Test，从 5239 个 misaligned 样本按简单 header 和定理声明筛出 1776 对，修正版为参考侧。[上游固定版本](https://huggingface.co/datasets/LARK-Lab/FormalRx-Test/tree/94c1d649764473f694c85a88a5b9d3986c61b8a8) | `data/formalrx/` | `frx_simple_1776.jsonl` |
+| 单句消融与外部对照，从 ProofNetVerif test 和 FormalRx 输入去重，各 4732 个命题；映射文件保留配对关系 | `results/postfreeze_supplement/inputs/` | `sanity_unique_stmts.jsonl`、`atp_unique_stmts.jsonl`、`manifest_map.json` |
+| SemantEq-Verif，226 对，按下方命令补全 38 份候选并转换。[上游 v1.4.2](https://github.com/hlxr89/SemantEq/tree/3194756489eb3fd9986dd51ec86620e54424a00b) | 从上游重建或取同 SHA 的归档 | `semanteq_verif_226.jsonl` |
+| Beyond Compilation，227 题及各题译文；数据包的 `release_manifest.json` 记录原始项目提交 `12495cea1e327be776ea3c428eeb64dca50095ec`。[已核对的数据包版本](https://huggingface.co/datasets/grenadeComing/beyond-compilation-benchmark/tree/a18ef128091a9800ba7a1160a4cbe949cf05c441) | 数据包内同名相对路径 | `beyond/benchmark/benchmark.jsonl`、`beyond/benchmark/known_issues.csv`、`beyond/translations/agent_outputs.jsonl`、`beyond/release_manifest.json` |
+
+**已有整理好的 GCS 输入包。** 在 VM 上设置 `INPUT_GCS_PREFIX` 为包含上述文件的目录，例如 `gs://YOUR_BUCKET/leandiff/frozen-v2/inputs`，执行下面的命令后直接进行 SHA-256 校验。[Cloud Storage rsync](https://docs.cloud.google.com/sdk/gcloud/reference/storage/rsync)
+
+```bash
+gcloud storage rsync --recursive "${INPUT_GCS_PREFIX:?请设置输入目录的 gs:// 路径}" "$IN"
+```
+
+**使用已有实验归档。** 在 VM 上挂载或解包包含 `data/` 和 `results/` 的实验归档，将环境变量 `ARCHIVE` 设为归档根目录。以下命令复制表中 13 份归档文件，保留它们的原始字节。另外 5 份可从已锁定的公开版本取得。若手头只有父清单，A、B 和 200 对回归集可用后文的 ID 提取命令生成。
+
+```bash
+: "${ARCHIVE:?请设置已挂载实验归档的根目录}"
+mkdir -p "$IN"
+cp "$ARCHIVE"/data/proofnetverif_{valid_full,test_full,valid_200_v2}.jsonl "$IN/"
+cp "$ARCHIVE"/data/stage1/task2_single_{orig,sharp}_367.jsonl "$IN/"
+cp "$ARCHIVE"/data/stage1/task3_pair_{orig,sharp}_vs_verified_367.jsonl "$IN/"
+cp "$ARCHIVE/data/formalrx/frx_simple_1776.jsonl" "$IN/"
+cp "$ARCHIVE"/results/pass2_prototype/manifests/{group_a_valid_false_unrefuted_40,group_b_valid_exact_unrefuted_22}.jsonl "$IN/"
+cp "$ARCHIVE"/results/postfreeze_supplement/inputs/{sanity_unique_stmts.jsonl,atp_unique_stmts.jsonl,manifest_map.json} "$IN/"
+```
+
+从 Hugging Face 的固定数据包版本下载 Beyond Compilation 的四份文件。
+
+```bash
+beyond_url=https://huggingface.co/datasets/grenadeComing/beyond-compilation-benchmark/resolve/a18ef128091a9800ba7a1160a4cbe949cf05c441
+for rel in benchmark/benchmark.jsonl benchmark/known_issues.csv translations/agent_outputs.jsonl release_manifest.json; do
+  dest="$IN/beyond/$rel"
+  mkdir -p "$(dirname "$dest")"
+  curl --fail --location --retry 3 "$beyond_url/$rel" --output "$dest"
+done
+```
 
 ```bash
 # 取得 SemantEq 的 226 对并验证上游未随库分发的 38 份候选。
@@ -87,13 +117,25 @@ for group, parent in (("A", "task3_pair_orig_vs_verified_367.jsonl"),
 PYROWS
 ```
 
-完成输入准备后，运行以下完整校验。
+在 VM 上从冻结标签读取预期 SHA-256。以下命令只读输入，在 `$OUT` 留存校验日志。使用第 1 节的 Bash 设置（含 `pipefail`），任一文件缺失或摘要不符都会返回非零。修复日志列出的输入后重新校验，再运行评测。
 
 ```bash
-(cd "$IN" && sha256sum -c "$REPO/docs/releases/frozen-v2/inputs.sha256")
+set -euo pipefail
+manifest="$REPO/docs/releases/frozen-v2/inputs.sha256"
+# 全量重跑应看到 18 项 OK。
+(cd "$IN" && sha256sum --strict --check "$manifest") | tee "$OUT/input-check-all.txt"
 ```
 
-只进行验收时，可在 `$IN` 中执行 `grep -E '  (group_[ab]_valid_|proofnetverif_valid_200_v2)' "$REPO/docs/releases/frozen-v2/inputs.sha256" | sha256sum -c -`。完整校验会指出缺少的文件。上游 Parquet 的字段顺序、转换方式和换行都可能改变 JSONL 字节；应使用匹配摘要的归档或生成结果。
+只复现 A、B 和 200 对回归集时，用下面的三文件检查代替全量校验，预期三项均为 `OK`。
+
+```bash
+set -euo pipefail
+manifest="$REPO/docs/releases/frozen-v2/inputs.sha256"
+(cd "$IN" && grep -E '  (group_[ab]_valid_|proofnetverif_valid_200_v2)' "$manifest" \
+  | sha256sum --strict --check -) | tee "$OUT/input-check-validation.txt"
+```
+
+上游原始数据与 LeanDiff 实验输入的字段、顺序或换行可能不同。核对失败时，按表取回相应归档文件或使用固定版本重新转换，保留标签中的预期摘要。
 
 ## 3. 先核对 A、B 和 200 对的复现结果
 

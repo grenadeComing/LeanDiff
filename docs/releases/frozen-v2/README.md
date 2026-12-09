@@ -2,6 +2,8 @@
 
 LeanDiff v2 was accepted on its validation split. This tag packages the code and 79 unit checks tested at development commit `7a8e447`. The public repository has its own Git history. Cite the public commit printed by `git rev-parse 'frozen-v2^{commit}'` when reporting a rerun.
 
+Public release-source commit `4e762e139837f0ee8d12594afb88ed96b81dfd03` corresponds to development archive commit `5f321d5f7ba3f81bd92d07b3ca423b136cf7196b`. The public `frozen-v2` tag includes a subsequent documentation-only commit that records this mapping and the input preparation steps. The Lean sources, tests, build configuration and regression fingerprints match the archived release.
+
 | Development change | Acceptance record |
 |---|---|
 | Collect and summarize kernel-checked facts, `04e1fd7` | [Report](commit1.md) and [changes by sample](commit1-changes.md) |
