@@ -130,6 +130,8 @@ LeanDiff runs a four-block pipeline with deterministic strict/lenient reporting 
 
 ## Quick Start
 
+For a human-readable v2 comparison or a selectable evidence report for a judge, use the [modular report CLI and Python API](docs/modular-report/README.md).
+
 ### 1. Native Build (Lean `v4.36.0` + Mathlib Cache)
 
 Install [`elan`](https://github.com/leanprover/elan) (`lean-toolchain` selects `leanprover/lean4:v4.36.0` automatically), then clone and build:
