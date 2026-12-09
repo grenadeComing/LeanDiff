@@ -741,23 +741,23 @@ instance : ToJson StructuralObservation where
 private def ObservedStatement.columns (s : ObservedStatement) : Array (String × String) := Id.run do
   let describe := fun (b : ObservedBinder) =>
     let dep := if b.proofDependencies.isEmpty then "" else
-      " （引用前提证明 " ++ String.intercalate ", " b.proofDependencies.toList ++ "）"
+      " (depends on premise proof " ++ String.intercalate ", " b.proofDependencies.toList ++ ")"
     s!"{b.name} : {b.type}{dep}"
   let items := fun (xs : Array ObservedBinder) =>
-    if xs.isEmpty then "无" else String.intercalate ", " (xs.map describe).toList
+    if xs.isEmpty then "none" else String.intercalate ", " (xs.map describe).toList
   let dep := if s.conclusionProofDependencies.isEmpty then "" else
-    " （引用前提证明 " ++ String.intercalate ", " s.conclusionProofDependencies.toList ++ "）"
-  return #[("变量", items s.variables), ("实例", items s.instances),
-    ("前提", items s.premises), ("结论", s.conclusion ++ dep)]
+    " (depends on premise proof " ++ String.intercalate ", " s.conclusionProofDependencies.toList ++ ")"
+  return #[("Variables", items s.variables), ("Instances", items s.instances),
+    ("Premises", items s.premises), ("Conclusion", s.conclusion ++ dep)]
 
 def StructuralObservation.display (o : StructuralObservation) : Array String := Id.run do
   let reason := match o.reason with
-    | .objectCountMismatch => s!"两侧对象变量个数不同（A 有 {o.left.variables.size} 个，B 有 {o.right.variables.size} 个）。"
-    | .premiseProofDependency => "变量类型或结论引用了前提的证明项。"
-    | .noTypeCompatibleMapping => "在引擎完整枚举的范围内，无类型相容的变量对应。"
-    | .searchBudgetExhausted => "当前预算内未找到对应，枚举已截断。"
-    | .alignmentNotAttempted => "整句分析已提前返回，未启动变量对应枚举。"
-  let mut lines := #["结构观察（对齐使用的命题）", "  " ++ reason]
+    | .objectCountMismatch => s!"Different numbers of object variables (A: {o.left.variables.size}, B: {o.right.variables.size})."
+    | .premiseProofDependency => "A variable type or a conclusion depends on a premise proof."
+    | .noTypeCompatibleMapping => "No type-compatible matching was found in the complete enumeration."
+    | .searchBudgetExhausted => "No matching was found within the search budget."
+    | .alignmentNotAttempted => "Whole-statement analysis returned before matching began."
+  let mut lines := #["Structural observation (statements used for alignment)", "  " ++ reason]
   for ((label, a), (_, b)) in o.left.columns.zip o.right.columns do
     lines := lines.push s!"  {label}  A  {a}"
     lines := lines.push s!"        B  {b}"

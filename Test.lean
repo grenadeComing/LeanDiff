@@ -86,7 +86,7 @@ private def testStructuralObservations : TermElabM Unit := do
     o.reason == .objectCountMismatch && o.enumerationExhausted == some true &&
     o.left.variables.map (·.name) == #["n", "m"] && o.right.variables.size == 1 &&
     o.right.variables[0]!.type == "Bool" && !o.left.conclusion.isEmpty &&
-    unequal.prettyPrint.contains "结构观察" && layer.leftDecompositionVerified && layer.rightDecompositionVerified)
+    unequal.prettyPrint.contains "Structural observation" && layer.leftDecompositionVerified && layer.rightDecompositionVerified)
   let incompatible ← compareStmtStrings "∀ n : Nat, n = 0" right
   assertCond "exhausted search distinguishes incompatible types from empty alignment coverage"
     (incompatible.structuralDiff.any fun d => !d.allAlignmentsComplete &&
@@ -106,7 +106,7 @@ private def testStructuralObservations : TermElabM Unit := do
       x.reason == .searchBudgetExhausted && x.enumerationExhausted == some false)
   let same ← compareStmtStrings left left
   assertCond "already aligned pairs omit the failure section"
-    (same.structuralDiff.any (fun d => d.aligned && d.observation.isNone) && !same.prettyPrint.contains "结构观察")
+    (same.structuralDiff.any (fun d => d.aligned && d.observation.isNone) && !same.prettyPrint.contains "Structural observation")
   let early ← compareStmtStrings "False → True" "False"
   assertCond "vacuity short circuit never claims a failed mapping"
     (early.structuralDiff.any fun d => d.observation.any fun x =>
