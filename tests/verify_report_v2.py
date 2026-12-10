@@ -49,10 +49,15 @@ def certificates(value):
 
 def check_record(row):
     before = json.dumps(row, ensure_ascii=False)
-    catalog = set(certificates(normalize(row)))
+    normalized = normalize(row)
+    catalog = set(certificates(normalized))
+    rr = (normalized.get("structural_diff") or {}).get("residual") or normalized.get("residual") or {}
     blocks = report_blocks(row) if row.get("status", "OK") == "OK" else []
     for block in blocks:
         for line in block.lines:
+            if block.title == "Residual" and rr.get("exactness") == "LOSSY" and line.proofs:
+                if re.search(r"\b(?:not equivalent|differ)\b", CODE.sub("", line.text), re.I):
+                    raise ValueError("a sufficient residual cannot establish inequivalence")
             for cert in line.proofs:
                 if json.dumps(cert, sort_keys=True) not in catalog:
                     raise ValueError("finding cites a certificate absent from the input")
@@ -61,6 +66,8 @@ def check_record(row):
     for compact, verbose, omit in ((False,False,False), (True,False,False), (False,True,False), (False,False,True)):
         options = dict(compact=compact, verbose=verbose, omit_empty=omit)
         text = render(row, **options)
+        if HAN.search(text):
+            raise ValueError("report contains an unescaped Chinese character")
         if text != render(row, list(reversed(SECTIONS)), **options):
             raise ValueError("report depends on selection order")
         if not blocks:
