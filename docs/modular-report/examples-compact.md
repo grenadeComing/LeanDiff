@@ -1,6 +1,6 @@
 # Modular report examples · compact
 
-A and B follow the input order. The same records appear in all three galleries. Two residual cases use [kernel-checked Lean fixtures](../../tests/fixtures/ResidualReportExamples.lean). Frozen-v2 search emits neither of these residual outcomes. Historical process failures are identified individually.
+A and B follow the input order. The same records appear in all three galleries. Two residual cases use [kernel-checked Lean fixtures](../../tests/fixtures/ResidualReportExamples.lean). v2.0 search emits neither of these residual outcomes. Historical process failures are identified individually.
 
 [Default](examples.md) · [Compact](examples-compact.md) · [Verbose](examples-verbose.md)
 

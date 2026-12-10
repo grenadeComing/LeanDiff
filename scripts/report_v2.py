@@ -1,4 +1,4 @@
-"""English presentation of frozen-v2 evidence. The input record is read-only."""
+"""English presentation of v2.0 evidence. The input record is read-only."""
 import argparse
 import json
 import subprocess
@@ -416,7 +416,7 @@ def recorded_residual_refutation(rr):
         return False
     if rr.get("exactness") == "EXACT" and verified(rr.get("exact_target_cert")):
         return True
-    # Frozen v2 exports a negated target. Without an exact bridge, accept only
+    # v2.0 exports a negated target. Without an exact bridge, accept only
     # an independent negation of the literal R, never a negation of another target.
     return neg["theorem_type"] in ("¬" + stmt, "¬ " + stmt, "¬(" + stmt + ")", "¬ (" + stmt + ")")
 

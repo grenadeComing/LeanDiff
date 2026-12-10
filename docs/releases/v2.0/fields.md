@@ -1,4 +1,4 @@
-# frozen-v2 字段迁移
+# v2.0 字段迁移
 
 | 字段 | v2 含义 | 受影响的消费者 |
 |---|---|---|
@@ -10,7 +10,7 @@
 | statement_truth | 两侧的最终证书、来源、是否特化、归一化是否回退，以及实际取得的见证及赋值。推导来源的 JSON 枚举为 derived_from_implication | standalone 来源用于单句搜索收益；全部已证假用于工具的反驳覆盖率 |
 | s1_proved、s2_proved、s1_refuted、s2_refuted | 反映证据汇总后的真假，空真归入已真。*_refute_witness 允许为空；可推得否定而没有具体赋值 | 源自独立 sanity 的证据用 statement_truth.*.source 单独筛选 |
 | method、certKind | method 对反驳类统一使用连字符；certKind 描述证书本身的模板 | 按方法分组的报表需迁移历史别名 |
-| structural_diff | 汇总关系、残差和逐对应的部件关系与证书。所有对应被反驳须枚举非空且完整，每个对应有有效反驳证据 | 区分针对对应的证书和整句证书；归档的 frozen-v1 统计脚本保持原版本语义 |
+| structural_diff | 汇总关系、残差和逐对应的部件关系与证书。所有对应被反驳须枚举非空且完整，每个对应有有效反驳证据 | 区分针对对应的证书和整句证书；归档的 v1.0 统计脚本保持原版本语义 |
 | residual_* | 保留原有结构/逻辑目标及域内外。BOTH_TRUE 晋升前搜索已产生的残差信息继续保存在结构层 | 下游按 residual_target 和 residual_refute_status 检查，不从真假标签猜测目标 |
 
 ## 提交 2 和 3 的增量字段

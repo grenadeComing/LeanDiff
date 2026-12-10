@@ -1,8 +1,8 @@
-# frozen-v2
+# v2.0
 
-LeanDiff v2 was accepted on its validation split. This tag packages the code and 79 unit checks tested at development commit `7a8e447`. The public repository has its own Git history. Cite the public commit printed by `git rev-parse 'frozen-v2^{commit}'` when reporting a rerun.
+LeanDiff v2 was accepted on its validation split. The release includes the validated Lean engine, 79 Lean unit checks and the modular report with 22 Python tests. The public repository has its own Git history. Cite the public commit printed by `git rev-parse 'v2.0^{commit}'` when reporting a rerun.
 
-Public release-source commit `4e762e139837f0ee8d12594afb88ed96b81dfd03` corresponds to development archive commit `5f321d5f7ba3f81bd92d07b3ca423b136cf7196b`. The public `frozen-v2` tag includes a subsequent documentation-only commit that records this mapping and the input preparation steps. The Lean sources, tests, build configuration and regression fingerprints match the archived release.
+Public release-source commit `4e762e139837f0ee8d12594afb88ed96b81dfd03` corresponds to development archive commit `5f321d5f7ba3f81bd92d07b3ca423b136cf7196b`. Public tag `v2.0` points to `cbaed0c378f163473fc88435883554ef3b25a26a`. It adds the modular report and English display strings to that engine. The input and per-record regression fingerprints are identical to the archived set. [Modular report acceptance](../../modular-report/acceptance.md)
 
 | Development change | Acceptance record |
 |---|---|

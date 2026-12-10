@@ -390,5 +390,5 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.eprintln s!"[shard {shardIdx}/{numShards}] DONE processed={processed}"
     return 0
   | _ =>
-    IO.eprintln "Usage: scripts/frozen_v2/sanity.lean <in.jsonl> <out.jsonl> <shardIdx> <numShards> [--limit N]"
+    IO.eprintln "Usage: scripts/v2.0/sanity.lean <in.jsonl> <out.jsonl> <shardIdx> <numShards> [--limit N]"
     return 1

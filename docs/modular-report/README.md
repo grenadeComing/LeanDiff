@@ -45,7 +45,7 @@ prompt = build_prompt(statement_a, statement_b, record, reference_side="A")
 
 `render(record, sections=None, compact=False, verbose=False, omit_empty=False)` accepts CLI and batch field names. With the default selection an aligned pair omits Structure. Selecting `structure` explicitly shows its applicability. `omit_empty=True` keeps sections containing facts. Compact mode also omits notes and takes precedence over verbose. Failed or skipped comparisons always retain their status when rendered for a person.
 
-The v2 judge uses the frozen-v1 system prompt, Lean context, task and answer format. The reference occupies Statement 1. A key inside the evidence block maps the report back to Statement 1 and Statement 2. Supply Lean context using `record["header"]` or `header=`. By default the judge includes a residual only for a certified in-domain refutation with additional evidence to display. An empty selection of certified findings produces the original v1 raw prompt, with the entire tool block omitted.
+The v2 judge uses the v1.0 system prompt, Lean context, task and answer format. The reference occupies Statement 1. A key inside the evidence block maps the report back to Statement 1 and Statement 2. Supply Lean context using `record["header"]` or `header=`. By default the judge includes a residual only for a certified in-domain refutation with additional evidence to display. An empty selection of certified findings produces the original v1 raw prompt, with the entire tool block omitted.
 
 ## Verification
 
@@ -55,4 +55,4 @@ PYTHONPATH=. python3 tests/verify_report_v2.py frozen.jsonl fresh.jsonl --allow-
 lake env lean tests/fixtures/ResidualReportExamples.lean
 ```
 
-The checker compares report facts to the source certificates and checks their scope before formatting. The JSON comparison checks unique sample IDs, every nested value and missing fields. Omit `--allow-run-metadata` for strict equality across executions. [Acceptance results](acceptance.md) · [Frozen-v2 inputs and reproduction](../releases/frozen-v2/GCP.md)
+The checker compares report facts to the source certificates and checks their scope before formatting. The JSON comparison checks unique sample IDs, every nested value and missing fields. Omit `--allow-run-metadata` for strict equality across executions. [Acceptance results](acceptance.md) · [v2.0 inputs and reproduction](../releases/v2.0/GCP.md)

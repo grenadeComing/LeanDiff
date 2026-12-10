@@ -2,7 +2,7 @@
 
 [![Lean](https://img.shields.io/badge/Lean-v4.36.0-blue.svg)](https://github.com/leanprover/lean4)
 [![Mathlib](https://img.shields.io/badge/Mathlib-v4.36.0-blue.svg)](https://github.com/leanprover-community/mathlib4)
-[![Release](https://img.shields.io/badge/release-frozen--v2-green.svg)](https://github.com/grenadeComing/LeanDiff/tree/frozen-v2)
+[![Release](https://img.shields.io/badge/release-v2.0-green.svg)](https://github.com/grenadeComing/LeanDiff/releases/tag/v2.0)
 [![License](https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg)](LICENSE)
 
 **LeanDiff** (`lean-stat-diff`) is a **purely symbolic, deterministic, zero-LLM** failure and differential analyzer for Lean 4 / Mathlib (`v4.36.0`).
@@ -26,9 +26,9 @@ Given any two Lean 4 statements `S₁` and `S₂` in a shared import context, ex
   LeanDiff lists each side's variables, premises, and conclusion and states
   why alignment failed, without making a judgment.
 
-The previous version is available at the `frozen-v1` tag.
+The previous version is available in the [v1.0 release](https://github.com/grenadeComing/LeanDiff/releases/tag/v1.0).
 
-The v2 acceptance suite covers 40 single-statement cases, 22 residual cases and 200 validation pairs. The full benchmark tables below report frozen-v1. [Acceptance reports](docs/releases/frozen-v2/README.md) · [GCP reproduction guide](docs/releases/frozen-v2/GCP.md) · [Output field migration](docs/releases/frozen-v2/fields.md)
+The v2 acceptance suite covers 40 single-statement cases, 22 residual cases and 200 validation pairs. The full benchmark tables below report v1.0. [Acceptance reports](https://github.com/grenadeComing/LeanDiff/blob/main/docs/releases/v2.0/README.md) · [GCP reproduction guide](https://github.com/grenadeComing/LeanDiff/blob/main/docs/releases/v2.0/GCP.md) · [Output field migration](https://github.com/grenadeComing/LeanDiff/blob/main/docs/releases/v2.0/fields.md)
 
 ## Why LeanDiff?
 
@@ -139,7 +139,7 @@ Install [`elan`](https://github.com/leanprover/elan) (`lean-toolchain` selects `
 ```bash
 git clone https://github.com/grenadeComing/LeanDiff.git
 cd LeanDiff
-git checkout --detach frozen-v2
+git checkout --detach v2.0
 
 # Fetch precompiled Mathlib v4.36.0 oleans
 lake exe cache get
@@ -169,18 +169,18 @@ lake env python3 scripts/run_eval_supervised.py \
 ### 2. Docker (Self-Contained Environment)
 
 ```bash
-docker build -t lean-stat-diff:frozen-v2 .
-docker run --rm lean-stat-diff:frozen-v2 compare \
+docker build -t lean-stat-diff:v2.0 .
+docker run --rm lean-stat-diff:v2.0 compare \
   "∀ (n : ℕ), n < n + 1" \
   "∀ (n : ℕ), n < n"
 ```
 
 ---
 
-## Benchmark Results (`frozen-v1`, Lean `v4.36.0`)
+## Benchmark Results (`v1.0`, Lean `v4.36.0`)
 
 Full machine-readable summaries are archived in [`benchmarks/`](benchmarks/):
-- [`benchmarks/frozen_v1_paper_metrics.json`](benchmarks/frozen_v1_paper_metrics.json) — ProofNetVerif (`valid`, `test`, `Excl-7`) and FormalRx headline metrics
+- [`benchmarks/v1.0_paper_metrics.json`](benchmarks/v1.0_paper_metrics.json) — ProofNetVerif (`valid`, `test`, `Excl-7`) and FormalRx headline metrics
 - [`benchmarks/postfreeze_summary.json`](benchmarks/postfreeze_summary.json) — `atp-checkers`, same-version single-statement ablation, Layer 2 `contract_rel` breakdowns, and `SemantEq-Verif`
 - [`benchmarks/pnv_judge_8models_summary.json`](benchmarks/pnv_judge_8models_summary.json) — 8-model × 3-run downstream judge results on ProofNetVerif `valid` / `test`
 - [`benchmarks/semanteq_verif_judge_8models_summary.json`](benchmarks/semanteq_verif_judge_8models_summary.json) — 8-model × 3-run out-of-distribution judge results on `SemantEq-Verif`
@@ -333,7 +333,7 @@ All bundled synthetic examples in [`examples/demo.jsonl`](examples/demo.jsonl) a
 
 ---
 
-## Known Limitations of the frozen-v1 Experiments
+## Known Limitations of the v1.0 Experiments
 
 1. **Truth collapse & dual-false masking:** `strict` mode filters whole-statement truth collapses (`any_side_proved = true`), but cannot prevent classical *sub-goal* collapses inside biconditionals (9 observed on FormalRx, 6 flagged by Layer 2 `LEFT_BROADER_DOMAIN` via cross-layer arbitration) and does not filter *dual-false* pairs where `EQUIVALENT` returns before `BOTH_FALSIFIED` with `any_side_proved = false` (5 pairs observed across PNV `test` and FormalRx).
 2. **About half of pairs remain `UNKNOWN` at Layer 1:** Primarily due to incompatible binder signatures (e.g., 459/787 `Unknown` pairs on PNV `test`) or implication search hitting the tail up to the 35-min runaway watchdog on FormalRx.

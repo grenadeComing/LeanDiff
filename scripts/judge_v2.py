@@ -1,4 +1,4 @@
-"""Frozen-v1 judge prompt with modular v2 evidence in the tool-output block."""
+"""v1.0 judge prompt with modular v2 evidence in the tool-output block."""
 from scripts.report_v2 import SECTIONS, normalize, recorded_residual_refutation, render
 
 SYSTEM_PROMPT = "You are a Lean 4 and mathematics expert. Follow the user's instructions carefully."

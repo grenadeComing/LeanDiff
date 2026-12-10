@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use LeanDiff (lean-stat-diff) in your research, please cite it using this metadata."
 title: "LeanDiff: Kernel-Checked Differential Analysis of Lean 4 Statements"
 type: software
-version: "frozen-v2"
+version: "v2.0"
 license: Apache-2.0
 authors:
   - name: "grenadeComing"

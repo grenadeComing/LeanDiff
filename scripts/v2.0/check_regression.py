@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-EXPECTED = Path(__file__).resolve().parents[2] / "docs/releases/frozen-v2/regression.json"
+EXPECTED = Path(__file__).resolve().parents[2] / "docs/releases/v2.0/regression.json"
 
 
 def digest(row):

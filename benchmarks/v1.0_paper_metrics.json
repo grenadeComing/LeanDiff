@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "tool_tag": "frozen-v1",
+    "tool_tag": "v1.0",
     "tool_commit": "4ca3089",
     "tool_lean_version": "v4.36.0",
     "beq_plus_lean_version": "v4.8.0",
