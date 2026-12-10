@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from scripts.report_v2 import COMPACT_LEGEND, LEGEND, MARK, SECTIONS, normalize, render, report_blocks, verified
+from scripts.report_v2 import COMPACT_LEGEND, LEGEND, MARK, SECTIONS, analyze_alignment, normalize, render, report_blocks, verified
 
 # Lean formulas are delimited by Markdown code spans. Identifiers are opaque.
 CODE = re.compile(r"(?P<ticks>" + chr(96) + r"+).*?(?P=ticks)", re.DOTALL)
@@ -47,6 +47,64 @@ def certificates(value):
             yield from certificates(item)
 
 
+def check_difference_agreement(record, verdict, difference, residual):
+    """Compare visible conclusions at the same scope, independently of proof-marker counts."""
+    verdict, difference, residual = [CODE.sub("", part) for part in (verdict, difference, residual)]
+    structural = record.get("structural_diff") or {}
+    rr = structural.get("residual") or record.get("residual") or {}
+    refuted_target = (rr.get("target_kind") if rr.get("status") == "REDUCED" and rr.get("residual_stmt")
+                      and rr.get("refute_status") == "REFUTED_IN_DOMAIN" and rr.get("refuted") is True
+                      and rr.get("exactness") == "EXACT" and verified(rr.get("exact_target_cert"))
+                      and verified(rr.get("exact_refute_cert")) else None)
+    certified_component = "so the aligned premises and conclusions differ" in residual
+    if certified_component != (refuted_target == "CONTRACT"):
+        raise ValueError("Residual disagrees with the certified target or domain")
+    if ("so A and B are not equivalent" in residual) != (refuted_target == "CLOSED_IFF"):
+        raise ValueError("Residual disagrees with the recorded whole-statement outcome")
+    if refuted_target == "CLOSED_IFF" and ("A and B are not equivalent" not in verdict or
+            "Undecided as whole statements" in verdict or "A ↔ B proved" in verdict):
+        raise ValueError("Verdict disagrees with the whole-statement residual")
+
+    unlocalized = "A difference is certified (see Residual)" in difference
+    if unlocalized and (not certified_component or "no difference found" in difference):
+        raise ValueError("Difference contradicts its residual evidence")
+    premises = "Premises differ" in difference
+    conclusions = "Conclusions differ" in difference
+    combined = "The aligned premises and conclusions differ"
+    located = premises or "Conclusions differ on shared premises" in difference
+    if certified_component:
+        if not (unlocalized or located):
+            raise ValueError("Difference omits the component difference established by Residual")
+        if not any(p in verdict for p in (combined, "Their premises differ", "Conclusions differ on shared premises")):
+            raise ValueError("Verdict omits the component difference established by Residual")
+    if ("Their premises differ" in verdict and not premises or
+        "Conclusions differ" in verdict and not conclusions or
+        combined in verdict and not (combined in difference or certified_component or located)):
+        raise ValueError("Verdict asserts a difference unsupported by Difference or Residual")
+    if (premises and "Premises: no difference found" in difference or
+        conclusions and "Conclusions: no difference found" in difference):
+        raise ValueError("Difference both reports and denies the same component finding")
+    if certified_component and "The aligned premises and conclusions are equivalent" in difference:
+        raise ValueError("Difference asserts component equivalence despite a refuted exact component residual")
+    if "Their premises differ" in verdict or "Conclusions differ" in verdict:
+        align = analyze_alignment(record)
+        for phrase, kind in (("Their premises differ", "premise"), ("Conclusions differ", "conclusion")):
+            if phrase not in verdict:
+                continue
+            covered = {f.index for f in align.findings if f.kind == kind and f.difference
+                       and (kind == "premise" or f.description in verdict)}
+            if align.complete is not True or len(covered) != align.count or not covered:
+                raise ValueError("Verdict generalizes a finding from a subset of matchings")
+    if "under " in verdict and " ways of matching the variables" in verdict:
+        raise ValueError("partial matching finding promoted to Verdict")
+    for match in re.finditer(r"under (\d+) of (\d+) ways of matching the variables([^\n]*)", difference):
+        supported, examined = map(int, match.group(1, 2))
+        count = re.search(r"; (\d+) (?:is|are) undecided", match[3])
+        pending = int(count[1]) if count else 0
+        if not 0 < supported <= examined or supported + pending > examined:
+            raise ValueError("overlapping or invalid matching counts")
+
+
 def check_record(row):
     before = json.dumps(row, ensure_ascii=False)
     normalized = normalize(row)
@@ -76,6 +134,7 @@ def check_record(row):
                 raise ValueError("incomplete comparison must have one unmarked status line")
             continue
         parts = []
+        visible = {}
         for key, block in zip(SECTIONS, blocks):
             single = render(row, [key], **options)
             if not single:
@@ -85,12 +144,14 @@ def check_record(row):
             parts.append(fragment)
             standard = fragment.split("Recorded details:", 1)[0]
             check_text(standard)
+            visible[key] = standard
             count = sum(bool(line.proofs) and not line.attached for line in block.lines)
             if CODE.sub("", standard).count(MARK) != count:
                 raise ValueError(f"{key}: marker count differs from certificate-backed findings")
             if compact and any(not line.proofs and not line.attached and line.text in standard
                                for line in block.lines if not line.context):
                 raise ValueError(f"{key}: descriptive row leaked into compact report")
+        check_difference_agreement(normalized, *(visible.get(k, "") for k in ("verdict", "difference", "residual")))
         expected = "\n\n".join(parts + [COMPACT_LEGEND if compact else LEGEND]) if parts else ""
         if text != expected:
             raise ValueError("module output depends on neighboring modules")

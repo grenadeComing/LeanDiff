@@ -1,6 +1,6 @@
 # Modular comparison reports
 
-LeanDiff presents the whole-statement verdict first, then the strongest structural finding when one is available. A and B follow input order. The same Python renderer serves the terminal, saved JSONL evaluations and the v2 judge prompt.
+LeanDiff presents the whole-statement verdict first, then a structural finding when its certificate covers the full comparison. Findings confined to particular variable matchings appear in Difference. A and B follow input order. The same Python renderer serves the terminal, saved JSONL evaluations and the v2 judge prompt.
 
 ## Run a comparison
 
@@ -48,7 +48,11 @@ prompt = build_prompt(statement_a, statement_b, record, reference_side="A")
 
 `render(record, sections=SECTIONS, compact=False, verbose=False, omit_empty=False)` accepts both native compare JSON and evaluation JSONL records. The renderer displays the selected sections in report order. An empty selection yields an empty string for a completed comparison. With `omit_empty=True`, a module needs at least one certified finding to appear. Its descriptive lines remain visible in default mode. Compact suppresses those lines, takes precedence over verbose, and retains the scope of each finding. A failed decomposition and a partial enumeration are separate limitations. Searching every permitted matching does not imply that every matching was decided.
 
-The v2 judge uses compact mode. By default it includes Residual when the input contains a certified, in-domain refutation. Passing `sections=["residual"]` explicitly can also show the certified bridge for an open residual or a certified off-domain finding with its qualification. The prompt defines the reference side separately. Older judge scripts remain available for earlier experiments.
+Difference counts each examined variable matching once for each finding. In “under *k* of *n* ways of matching the variables”, *n* is the number examined and *k* counts distinct matchings with a certificate for the stated finding. The undecided count covers only the remaining matchings whose overall component comparison is still open. Other settled matchings can make these two counts sum to less than *n*. Different lines answer different questions and can use the same matching. If enumeration was truncated, *n* excludes unexamined matchings.
+
+For example, sample `valid_0439` has six examined matchings. Two have witnesses for a premise difference, leaving four other matchings undecided. Three have witnesses for a conclusion difference without assuming the premises, leaving three other matchings undecided. One of those three witnesses occurs in a matching whose overall comparison is open. The verdict for the pair is “B is false”. When a certified residual establishes a component difference without locating it, Difference refers the reader to Residual.
+
+The v2 judge uses compact mode. By default it includes Residual when the input contains a certified, in-domain refutation. Passing `sections=["residual"]` explicitly can also show the certified bridge for an open residual or a certified off-domain finding with its qualification. The system prompt and the user prompt surrounding the evidence block match the frozen-v1 `stat_diff_full` experiment byte for byte. Statement 1 is the reference in the original prompt order. An A/B key inside the evidence block identifies the report sides, including when B is Statement 1. The Lean context comes from `record["header"]` or the explicit `header=` argument. Older judge scripts remain available for earlier experiments.
 
 ## Reproduce the checks
 

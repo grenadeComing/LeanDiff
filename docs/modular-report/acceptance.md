@@ -1,6 +1,6 @@
 # Modular report acceptance
 
-The public repository is `grenadeComing/LeanDiff`. Development used the isolated branch `codex/modular-report` from `main` at `e5e58d6`. The three native reruns used the executable built from `cfe53c3`. The native production change translates the legacy structural-observation display. The Python report runs downstream of JSON serialization. The accepted renderer and example galleries are at `076d77c`.
+The public repository is `grenadeComing/LeanDiff`. Development used the isolated branch `codex/modular-report` from `main` at `e5e58d6`. The three native reruns used the executable built from `cfe53c3`. The native production change translates the legacy structural-observation display. The Python report runs downstream of JSON serialization. The initial gallery was recorded at `076d77c`. The current galleries include the report consistency and prompt corrections below.
 
 ## Fresh native evaluations
 
@@ -16,10 +16,16 @@ All 262 records retained their verdict, truth statuses, certificates, witnesses,
 
 ## Report checks
 
-- Lean unit tests passed 79/79. Python renderer and judge tests passed 15/15. The live wrapper and offline JSON replay produced byte-identical compact truth and relation sections.
+- The original native acceptance passed 79/79 Lean checks. This Python-only revision passed 18/18 renderer and judge tests and reused the archived native runs. The live wrapper and offline JSON replay produced byte-identical compact truth and relation sections.
 - On the 262 archived and 262 fresh records, the checker validated the English report text, located each finding's backing certificate in its source record, counted printed checkmarks, checked unsupported proof wording, and rendered each section in isolation. It checked that a solely sufficient residual never supplied an inference of inequivalence. Formula identifiers and fenced diagnostic fields are outside the report vocabulary check. Each source record was compared with its original JSON after rendering.
 - Two real proposition pairs were run through native single comparison and batch evaluation. The six separate sections and the full report matched in default, compact, verbose and omission modes (56 comparisons).
 - The galleries cover 22 cases at each level plus five independent module selections and omission examples. They include an exhaustive enumeration of six matchings, two refuted and four undecided. The unguarded conclusion witness is shown with its scope. [Default](examples.md) · [Compact](examples-compact.md) · [Verbose](examples-verbose.md)
+
+## Module agreement and judge prompt
+
+- The default, compact, verbose and omission modes were replayed for both sets of 262 records. Checks compare the displayed Verdict, Difference and Residual at the same scope. They reject unqualified headlines from partial matches, conflicting claims about an unlocalized component difference, and counts that exceed the number of examined matchings.
+- In B-suite samples `orig_vs_ver_123` and `orig_vs_ver_147`, the exact residual establishes a difference without locating it. Difference explicitly directs readers to Residual. In `valid_0439`, the whole-statement verdict is “B is false”. The two premise witnesses concern two distinct matchings, while the unguarded conclusion finding covers three. Each line counts undecided comparisons only among the other matchings.
+- The frozen-v1 `stat_diff_full` user prompt was reproduced with the original manifest context and statements. For all 262 records, with either report side as Statement 1 (524 checks), the bytes before and after the tool evidence matched. The system prompt also matched exactly. The portable test fixture captures the original wrapper with a single evidence placeholder.
 
 ## Where the edge cases came from
 

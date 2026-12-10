@@ -1,0 +1,24 @@
+Determine whether the following two Lean 4 statements have the same mathematical meaning.
+Variable renaming, reordered assumptions, or mathematically equivalent reformulations count as SAME; added or missing assumptions, stronger or weaker conclusions, or different domains/types count as DIFFERENT.
+
+Context:
+```lean4
+import Mathlib
+open Set
+```
+
+Statement 1:
+```lean4
+True
+```
+
+Statement 2:
+```lean4
+False
+```
+
+Below is the output of an automated Lean comparison tool.
+
+[[EVIDENCE]]
+
+Write 1 to 3 brief sentences of reasoning under `REASONING:`, then on the last line output `FINAL_VERDICT: SAME`, `FINAL_VERDICT: DIFFERENT`, or `FINAL_VERDICT: UNKNOWN`.

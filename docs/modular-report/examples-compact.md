@@ -71,7 +71,7 @@ Relation
 
 Difference
   Premises differ: A covers cases that B excludes (all 2 ways of matching the variables) ✓
-    Witness: `G := Equiv.Perm (Fin 3)`, `x := Equiv.swap (0 : Fin 3) 1`, `g := Equiv.swap (1 : Fin 3) 2` satisfies A's premises but not B's (one matching).
+    Witness: `G := Equiv.Perm (Fin 3)`, `x := Equiv.swap (0 : Fin 3) 1`, `g := Equiv.swap (1 : Fin 3) 2` satisfies A's premises but not B's.
 
 ✓ = checked by the Lean kernel.
 ~~~~
@@ -148,6 +148,9 @@ Validation suite `B`, record `orig_vs_ver_147`.
 ~~~~text
 Verdict: The aligned premises and conclusions differ ✓
 
+Difference
+  A difference is certified (see Residual) but was not localized to premises or conclusions. ✓
+
 Residual
   R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`
   The aligned premises and conclusions are equivalent exactly when R holds ✓
@@ -209,17 +212,17 @@ Residual
 Validation suite `valid6`, record `valid_0439`.
 
 ~~~~text
-Verdict: B is false ✓. Their premises differ (for 2 of 6 examined variable matchings, 4 undecided) ✓
+Verdict: B is false ✓
 
 Each statement
   B  false — counterexample: `p := 2`, `q := 3`, `n := 3` ✓
 
 Difference
-  Premises differ: B covers cases that A excludes (for 2 of 6 examined variable matchings, 4 undecided) ✓
-    Witness: `p := 2`, `q := 3`, `n := 2` satisfies B's premises but not A's (one matching).
-  Conclusions differ without assuming the premises (for 3 of 6 examined variable matchings, 4 undecided) ✓
-    Witness: `p := 1`, `q := 2`, `n := 3` makes A's conclusion true and B's false without assuming the premises (one matching).
-    Witness: `p := 0`, `q := 3`, `n := 2` makes B's conclusion true and A's false without assuming the premises (one matching).
+  Premises differ under 2 of 6 ways of matching the variables (B covers cases that A excludes); 4 are undecided among the remaining matchings ✓
+    Witness: `p := 2`, `q := 3`, `n := 2` satisfies B's premises but not A's.
+  Conclusions differ without assuming the premises under 3 of 6 ways of matching the variables; 3 are undecided among the remaining matchings ✓
+    Witness: `p := 1`, `q := 2`, `n := 3` makes A's conclusion true and B's false without assuming the premises.
+    Witness: `p := 0`, `q := 3`, `n := 2` makes B's conclusion true and A's false without assuming the premises.
 
 ✓ = checked by the Lean kernel.
 ~~~~
@@ -232,7 +235,7 @@ Validation suite `valid6`, record `valid_1147`.
 
 ## 15. Equivalence with a recorded advisory
 
-Native v2 rerun of FormalRx record `frx_pair_formalrx_2816`. A includes the premise `hn : 0 < n`. B omits it. The report quotes the actual advisory about the scope of the certificate.
+Native v2 rerun of FormalRx record `frx_pair_formalrx_2816`. A includes the premise `hn : 0 < n`. B omits it. The report explains that the proof compares the two statements as a whole.
 
 ~~~~text
 Verdict: A ↔ B proved ✓. Their premises differ ✓

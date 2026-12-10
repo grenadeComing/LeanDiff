@@ -6,9 +6,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.report_v2 import COMPACT_LEGEND, LEGEND, MARK, SECTIONS, normalize, read_records, render
-from scripts.judge_v2 import build_prompt
+from scripts.judge_v2 import SYSTEM_PROMPT, build_prompt
+from verify_report_v2 import check_difference_agreement
 
 C = {"certKind": "some_fact", "theoremType": "True", "kernelVerified": True}
 NEG = dict(C, certKind="negated_residual_formula", theoremType="¬False")
@@ -78,10 +80,10 @@ class ReportTest(unittest.TestCase):
         self.assertIn("holds trivially because both are true", out)
         self.assertNotIn("holds trivially", text(PAIR, "relation", compact=True))
         r = copy.deepcopy(PAIR)
-        r["logicalRelation"] = {"aImpliesBCert": C, "advisoryWarning": "The closed propositions were compared."}
+        r["logicalRelation"] = {"aImpliesBCert": C, "advisoryWarning": "The equivalence certificate compares the closed propositions."}
         self.assertIn("A → B proved ✓", text(r, "relation"))
         self.assertIn("B → A open", text(r, "relation"))
-        self.assertIn("closed propositions", text(r, "relation"))
+        self.assertIn("compares A and B as whole statements", text(r, "relation"))
         self.assertNotIn("Caution", text(r, "relation", compact=True))
         r["logicalRelation"] = {"aImpliesB": "PROVED", "bImpliesA": "DISPROVED"}
         self.assertNotIn(MARK, text(r, "relation"))
@@ -105,7 +107,7 @@ class ReportTest(unittest.TestCase):
         s.update(correspondences=[MATCH, {}], alignmentsChecked=2, allAlignmentsComplete=False)
         for compact in (True, False):
             out = text(r, "difference", compact=compact)
-            self.assertIn("1 of 2 examined", out)
+            self.assertIn("under 1 of 2 ways of matching the variables", out)
             self.assertIn("undecided", out)
             self.assertIn("truncated", out)
             self.assertNotIn("DISPROVED", out)
@@ -209,7 +211,7 @@ class ReportTest(unittest.TestCase):
         rr.update(refuteStatus=None,exactRefuteCert=None)
         self.assertNotIn("Residual", prompt())
         self.assertIn("R:", prompt(sections=["residual"]))
-        self.assertIn("B is the reference", prompt())
+        self.assertIn("Statement 1 = B. Statement 2 = A.", prompt())
         self.assertNotIn("reference", render(r))
         self.assertNotIn("Recorded details", prompt())
 
@@ -218,7 +220,7 @@ class ReportTest(unittest.TestCase):
                               ("contrapositive_equiv", "contrapositives"),
                               ("aligned_iff", "a proof of A ↔ B"),
                               ("contract_equiv", "premises and conclusions are equivalent")):
-            row = {"structuralDiff": {"aligned": True, "alignmentsChecked": 1, "correspondences": [
+            row = {"structuralDiff": {"aligned": True, "alignmentsChecked": 1, "allAlignmentsComplete": True, "correspondences": [
                 {"relation": "ALIGNED_EQUIVALENT", "relationCert": dict(C, certKind=kind)}]}}
             output = text(row, "difference", compact=True)
             self.assertIn(message + " ✓", output)
@@ -227,7 +229,48 @@ class ReportTest(unittest.TestCase):
         unconditional = dict(W, target="CONCLUSIONS_UNCONDITIONAL")
         row = {"structuralDiff": {"aligned": True, "allAlignmentsComplete": True,
               "correspondences": [MATCH, {"components": {"separationWitnesses": [unconditional]}}]}}
-        self.assertIn("1 undecided", text(row, "difference", compact=True))
+        self.assertIn("1 is undecided", text(row, "difference", compact=True))
+
+    def test_v1_prompt_bytes_outside_evidence(self):
+        frozen = (Path(__file__).parent / "fixtures" / "judge_v1_stat_diff_full.txt").read_text().removesuffix("\n")
+        self.assertEqual(SYSTEM_PROMPT, "You are a Lean 4 and mathematics expert. Follow the user's instructions carefully.")
+        for side, statements, mapping in (("A", (" True ", "False"), "Statement 1 = A. Statement 2 = B."),
+                                          ("B", ("False", " True "), "Statement 1 = B. Statement 2 = A.")):
+            with patch("scripts.judge_v2.render", return_value="NEW EVIDENCE"):
+                prompt = build_prompt(*statements, {"header": " import Mathlib\nopen Set "}, reference_side=side)
+            self.assertEqual(prompt, frozen.replace("[[EVIDENCE]]", mapping + "\nNEW EVIDENCE"))
+        self.assertNotIn("Distinguish closed logical", prompt)
+
+    def test_unlocalized_residual_and_module_agreement(self):
+        row = copy.deepcopy(PAIR)
+        row["structuralDiff"]["correspondences"] = []
+        for config in ({}, {"compact": True}, {"omit_empty": True}):
+            v, d, r = [text(row, section, **config) for section in ("verdict", "difference", "residual")]
+            self.assertIn("was not localized to premises or conclusions.", d)
+            self.assertNotIn("no difference found", d)
+            check_difference_agreement(normalize(row), v, d, r)
+            for broken in ((v, "Premises: no difference found.", r), (v, d, ""), ("Undecided.", d, r)):
+                with self.assertRaises(ValueError):
+                    check_difference_agreement(normalize(row), *broken)
+        for status in ("REFUTED_OFF_DOMAIN", None):
+            row["structuralDiff"]["residual"]["refuteStatus"] = status
+            self.assertNotIn("A difference is certified", text(row, "difference"))
+
+    def test_partial_counts_and_witness_text(self):
+        row = copy.deepcopy(PAIR)
+        row["structuralDiff"].update(residual=None, alignmentsChecked=3,
+            correspondences=[MATCH, {"components": {"separationWitnesses": [dict(W, target="CONCLUSIONS_UNCONDITIONAL")]}}, {}])
+        for config in ({}, {"compact": True}):
+            v, d = (text(row, section, **config) for section in ("verdict", "difference"))
+            self.assertNotIn("differ", v)
+            self.assertIn("under 1 of 3 ways of matching the variables", d)
+            self.assertIn("2 are undecided", d)
+            self.assertIn("1 is undecided", d)
+            self.assertNotIn("(one matching)", d)
+            with self.assertRaises(ValueError):
+                check_difference_agreement(normalize(row), v + " Their premises differ ✓.", d, "")
+            with self.assertRaises(ValueError):
+                check_difference_agreement(normalize(row), v, d.replace("2 are undecided", "3 are undecided"), "")
 
     def test_real_kernel_residual_fixtures(self):
         fixtures = Path(__file__).parent / "fixtures" / "residual_report_examples.json"

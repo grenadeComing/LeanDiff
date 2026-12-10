@@ -185,8 +185,19 @@ def relation(r):
         elif r.get("has_level_specialized_equiv_cert") and r.get("level_specialized_equiv_cert_kind") == "level_specialized_equiv":
             # Batch output exports certificate presence and kind, not its theorem text.
             b.note("A universe-specialized equivalence certificate is recorded separately.")
-    if l.get("advisory_warning"):
-        b.note("Caution: " + (prose(l["advisory_warning"]) or "see the advisory in the recorded fields."))
+    warning = l.get("advisory_warning")
+    if warning:
+        messages = {
+            "The equivalence certificate compares the closed propositions.":
+                "The proof compares A and B as whole statements.",
+            "Equivalence uses proofs of aligned components.":
+                "The proof compares the premises and conclusions after matching the variables.",
+            "Both statements have refutation certificates and a direct equivalence proof.":
+                "Both statements are false. There is also a direct proof of their equivalence.",
+            "Both statements hold. The structural layer records a witness for each admissible correspondence.":
+                "Both statements are true. An example shows a difference for every way of matching their variables.",
+        }
+        b.note("Caution: " + messages.get(warning, "The proof has an additional note in the verbose report."))
     return b
 
 
@@ -199,6 +210,7 @@ class Finding:
     difference: bool = True
     witness: str = ""
     direction: str = ""
+    localizes: bool = False
 
 
 # Disjoint conclusions may both be false. Disjointness alone does not separate a matching.
@@ -229,7 +241,8 @@ def matching_findings(match, index):
         rel = ("contract", phrase, False)
     if rel and cert:
         kind, phrase, different = rel
-        result.append(Finding(kind, phrase, cert, index, different))
+        result.append(Finding(kind, phrase, cert, index, different,
+                              localizes=different and kind in ("premise", "conclusion")))
     comp = match.get("components") or {}
     witnesses = list(comp.get("separation_witnesses") or [])
     abstract = comp.get("abstract_subject_witness")
@@ -257,7 +270,8 @@ def matching_findings(match, index):
         witness = "Witness: " + (values + " " + detail if values else detail.capitalize())
         if w.get("abstracted_term"):
             witness += " (abstracted term: " + code(w["abstracted_term"]) + ")"
-        result.append(Finding(kind, phrase, cert, index, target != "ABSTRACT_SUBJECT_BOUND", witness, yes))
+        result.append(Finding(kind, phrase, cert, index, target != "ABSTRACT_SUBJECT_BOUND", witness, yes,
+                              target in ("ASSUMPTIONS", "CONCLUSIONS_ON_SHARED")))
     cert = first_cert(match.get("refutation_cert"))
     if cert and not any(f.difference and f.kind in ("contract", "premise") for f in result):
         result.append(Finding("contract", "The aligned premises and conclusions differ", cert, index))
@@ -269,20 +283,31 @@ class Alignment:
     findings: list
     count: int
     complete: object
-    unresolved: int
+    undecided: set
 
-    def scope(self, facts):
-        covered = len({f.index for f in facts})
-        if self.count <= 1 and self.complete is not False:
-            return ""
-        if self.complete is True and covered == self.count and not self.unresolved:
-            return f" (all {self.count} ways of matching the variables)"
-        phrase = f"for {covered} of {self.count} examined variable matchings"
-        if self.unresolved:
-            phrase += f", {self.unresolved} undecided"
+    def covers_all(self, findings):
+        return self.complete is True and len({f.index for f in findings}) == self.count
+
+    def describe(self, phrase, findings):
+        supported = {f.index for f in findings}
+        if self.covers_all(findings):
+            if self.count == 1:
+                return phrase
+            return f"{phrase} (all {self.count} ways of matching the variables)"
+        claim, _, detail = phrase.partition(": ")
+        result = f"{claim} under {len(supported)} of {self.count} ways of matching the variables"
+        if detail:
+            result += f" ({detail})"
+        # A conclusion witness outside the premises can occur even when the
+        # comparison for that matching is still open. Count each matching once.
+        pending = len(self.undecided - supported)
+        if pending:
+            result += f"; {pending} " + ("is" if pending == 1 else "are") + " undecided among the remaining matchings"
         if self.complete is False:
-            phrase += ", enumeration truncated"
-        return " (" + phrase + ")"
+            result += "; enumeration was truncated"
+        elif self.complete is None:
+            result += "; enumeration completeness is unknown"
+        return result
 
 
 def analyze_alignment(r):
@@ -296,12 +321,12 @@ def analyze_alignment(r):
     count = max(len(matches), s.get("alignments_checked") or 0, int(any(grouped)))
     # A local observation (for example, an unconditional difference between
     # conclusions) can coexist with an open matching of the guarded statements.
-    settled = sum(verified(m.get("refutation_cert")) or
-                  (m.get("relation") == "ALIGNED_EQUIVALENT" and verified(m.get("relation_cert"))
-                   and m["relation_cert"]["cert_kind"] == "contract_equiv")
-                  for m in matches)
+    settled = {i for i, m in enumerate(matches)
+               if verified(m.get("refutation_cert")) or
+               (m.get("relation") == "ALIGNED_EQUIVALENT" and verified(m.get("relation_cert"))
+                and m["relation_cert"]["cert_kind"] == "contract_equiv")}
     return Alignment([f for items in grouped for f in items], count,
-                     s.get("all_alignments_complete"), count - settled)
+                     s.get("all_alignments_complete"), set(range(count)) - settled)
 
 
 def split_limit(s):
@@ -318,37 +343,52 @@ def not_aligned(s):
     return "Not checked: no alignment result recorded."
 
 
+def exact_difference_proofs(rr, target):
+    if (rr.get("target_kind") == target and rr.get("exactness") == "EXACT"
+            and rr.get("refute_status") == "REFUTED_IN_DOMAIN" and recorded_residual_refutation(rr)
+            and verified(rr.get("exact_target_cert"))):
+        return rr["exact_target_cert"], rr["exact_refute_cert"]
+    return ()
+
+
 def difference(r, align):
     s = r.get("structural_diff") or {}
     b = Block("Difference", details={k: s[k] for k in ("correspondences", "component_diff", "alignment_note",
               "alignments_checked", "all_alignments_complete", "all_alignments_refuted") if k in s})
-    if not s.get("aligned"):
+    residual_proofs = exact_difference_proofs(s.get("residual") or r.get("residual") or {}, "CONTRACT")
+    unlocalized = residual_proofs and not any(f.localizes for f in align.findings)
+    if unlocalized:
+        b.claim("A difference is certified (see Residual) but was not localized to premises or conclusions.", *residual_proofs)
+    if not s.get("aligned") and not residual_proofs:
         b.note(not_aligned(s))
     elif not align.count and not align.findings:
-        b.note("No separate premise or conclusion comparison was recorded.")
+        if not residual_proofs:
+            b.note("No separate premise or conclusion comparison was recorded.")
         if align.complete is False:
             b.note("Variable matching stopped at the search budget.")
     else:
         phrases = {}
         for f in align.findings:
             phrases.setdefault((f.kind, f.description), []).append(f)
+        contract_difference = any(f.difference and f.kind == "contract" for f in align.findings)
         for kind in ("premise", "conclusion", "contract"):
             statements = [(phrase, fs) for (k, phrase), fs in phrases.items() if k == kind]
             has_exact = any(f.description == "The aligned premises and conclusions are equivalent" for f in align.findings)
-            if not statements and kind != "contract" and not has_exact:
+            if not statements and kind != "contract" and not (has_exact or unlocalized or contract_difference):
                 subject = "Premises" if kind == "premise" else "Conclusions"
                 b.note(subject + ": no difference found.")
             for phrase, fs in statements:
-                b.claim(phrase + align.scope(fs), *(f.proof for f in fs))
+                b.claim(align.describe(phrase, fs), *(f.proof for f in fs))
                 # One concrete example per direction and scope; verbose retains every matching.
                 seen = set()
                 for f in fs:
                     if f.witness and f.direction not in seen:
-                        qualifier = " (one matching)" if align.count > 1 else ""
-                        b.lines.append(Line("  " + f.witness + qualifier + ".", (f.proof,), attached=True))
+                        b.lines.append(Line("  " + f.witness + ".", (f.proof,), attached=True))
                         seen.add(f.direction)
-        if align.count > 1 and align.unresolved and not align.findings:
-            b.note(f"{align.unresolved} of {align.count} examined variable matchings remain undecided.")
+        if align.count > 1 and any(not align.covers_all(fs) for fs in phrases.values()):
+            b.note("Counts are per finding. Each matching is counted once per line.")
+        if align.count > 1 and align.undecided and not align.findings:
+            b.note(f"{len(align.undecided)} of {align.count} examined variable matchings remain undecided.")
         if align.complete is False and not align.findings:
             b.note("Variable matching stopped at the search budget.")
     warning = split_limit(s)
@@ -510,26 +550,31 @@ def verdict(r, align):
         b.note("Undecided as whole statements.")
     s = r.get("structural_diff") or {}
     rr = s.get("residual") or r.get("residual") or {}
-    certs = (rr.get("exact_target_cert"), rr.get("exact_refute_cert"))
-    if (rr.get("exactness") == "EXACT" and rr.get("refuted") and rr.get("refute_status") == "REFUTED_IN_DOMAIN"
-            and all(verified(c) for c in certs) and
-            (rr.get("target_kind") == "CLOSED_IFF" or
-             (rr.get("target_kind") == "CONTRACT" and not any(f.difference and f.kind == "premise" for f in align.findings)))):
-        b.claim("The aligned premises and conclusions differ" if rr["target_kind"] == "CONTRACT"
-                else "A and B are not equivalent", *certs)
+    whole = exact_difference_proofs(rr, "CLOSED_IFF")
+    components = exact_difference_proofs(rr, "CONTRACT")
+    if whole:
+        if tag not in VERDICTS or not proof:
+            b.lines.clear()
+        b.claim("A and B are not equivalent", *whole)
     else:
-        for k, text in (("premise", "Their premises differ"), ("contract", "The aligned premises and conclusions differ"),
-                        ("conclusion", "Their conclusions differ")):
-            fs = [f for f in align.findings if f.kind == k and f.difference]
-            if fs:
-                if k == "conclusion":
-                    # Preserve whether this was unconditional or within the shared domain.
-                    text = fs[0].description
-                    fs = [f for f in fs if f.description == text]
-                b.claim(text + align.scope(fs), *(f.proof for f in fs))
+        # A local observation belongs in Difference until it covers every matching.
+        for kind, phrase in (("premise", "Their premises differ"), ("contract", "The aligned premises and conclusions differ"),
+                             ("conclusion", None)):
+            fs = [f for f in align.findings if f.kind == kind and f.difference]
+            if kind == "conclusion":
+                if components:
+                    fs = [f for f in fs if f.localizes]
+                # Preserve the domain of each claim; do not combine unlike evidence.
+                phrases = dict.fromkeys(f.description for f in fs)
+                phrase = next((p for p in phrases if align.covers_all([f for f in fs if f.description == p])), None)
+                fs = [f for f in fs if f.description == phrase]
+            if fs and align.covers_all(fs):
+                b.claim(align.describe(phrase, fs), *(f.proof for f in fs))
                 break
         else:
-            if s.get("observation"):
+            if components:
+                b.claim("The aligned premises and conclusions differ", *components)
+            elif s.get("observation"):
                 b.note("A and B could not be aligned." if s["observation"].get("reason") != "alignment_not_attempted"
                        else "Matching was not attempted.")
     if len(b.lines) > 1 and b.lines[-1].proofs and split_limit(s):
