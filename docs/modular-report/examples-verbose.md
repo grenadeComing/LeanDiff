@@ -9,7 +9,7 @@ A and B follow the input order. The same records appear in all three galleries. 
 Validation suite `valid6`, record `valid_0354`.
 
 ~~~~text
-Verdict: A ↔ B proved ✓
+Verdict: A ↔ B proved.
 Recorded details:
 ```json
 {
@@ -35,7 +35,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -72,10 +72,8 @@ Each statement
 ```
 
 Relation
-  A → B proved ✓
-  B → A proved ✓
-  A ↔ B has a direct proof ✓
-  Recorded details:
+  A ↔ B has a direct proof.
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED",
@@ -154,7 +152,7 @@ Relation
 
 Difference
   No separate premise or conclusion comparison was recorded.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "definitional (raw)",
@@ -167,8 +165,8 @@ Difference
 ```
 
 Residual
-  Not applicable: equivalence is already established.
-  Recorded details:
+  Not applicable: no residual was required.
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -195,10 +193,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 2. B is false
@@ -206,7 +201,7 @@ Structure
 Validation suite `valid6`, record `valid_0909`.
 
 ~~~~text
-Verdict: B is false ✓
+Verdict: B is false.
 Recorded details:
 ```json
 {
@@ -229,8 +224,8 @@ Recorded details:
 
 Each statement
   A  undecided (none found within budget)
-  B  false — counterexample: `n := 0` ✓
-  Recorded details:
+  B  false — counterexample: `n := 0`
+Recorded details:
 ```json
 {
   "left": {
@@ -286,8 +281,7 @@ Each statement
 Relation
   A → B open.
   B → A holds trivially because B is false.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -326,7 +320,7 @@ Relation
 Difference
   Premises: no difference found.
   Conclusions: no difference found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (n) ↔ (n) [1/1 alignments unrefuted]",
@@ -400,7 +394,7 @@ Difference
 
 Residual
   Not applicable: no residual was required.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -427,10 +421,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 3. Both true with different premises
@@ -438,7 +429,7 @@ Structure
 Native CLI. A is `∀ n : ℕ, n > 0 → n + 1 > 0`. B is `∀ n : ℕ, n + 1 > 0`.
 
 ~~~~text
-Verdict: A and B are both true ✓. Their premises differ ✓
+Verdict: A and B are both true. Their premises differ.
 Recorded details:
 ```json
 {
@@ -460,9 +451,9 @@ Recorded details:
 ```
 
 Each statement
-  A  true ✓
-  B  true ✓
-  Recorded details:
+  A  true
+  B  true
+Recorded details:
 ```json
 {
   "left": {
@@ -521,11 +512,9 @@ Each statement
 ```
 
 Relation
-  A ↔ B holds trivially because both are true.
-  B → A proved ✓
-  No direct proof of A ↔ B was found.
-  Caution: Both statements are true. An example shows a difference for every way of matching their variables.
-  Recorded details:
+  No direct proof of A ↔ B was found (holds only trivially because both are true).
+  B → A proved.
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED_TRIVIALLY",
@@ -572,10 +561,10 @@ Relation
 ```
 
 Difference
-  Premises differ: B covers cases that A excludes ✓
+  Premises differ: B covers cases that A excludes
     Witness: `n := 0` satisfies B's premises but not A's.
   Conclusions: no difference found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (n) ↔ (n) [all 1/1 alignments refuted]",
@@ -710,10 +699,9 @@ Difference
 
 Residual
   R: `∀ (n : ℕ), 0 < n ↔ True`
-  The aligned premises and conclusions are equivalent exactly when R holds ✓
-  R is sufficient for A ↔ B ✓
-  R is false at `n := 0`, so the aligned premises and conclusions differ ✓
-  Recorded details:
+  The aligned premises and conclusions are equivalent exactly when R holds
+  R is false at `n := 0`, so the aligned premises and conclusions differ
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -771,10 +759,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 4. One direction with a separation witness
@@ -782,7 +767,7 @@ Structure
 Validation suite `valid6`, record `valid_0440`.
 
 ~~~~text
-Verdict: A → B proved ✓, B → A open. Their premises differ (all 2 ways of matching the variables) ✓
+Verdict: A → B proved. B → A open. Their premises differ (all 2 ways of matching the variables).
 Recorded details:
 ```json
 {
@@ -808,7 +793,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -845,10 +830,9 @@ Each statement
 ```
 
 Relation
-  A → B proved ✓
+  A → B proved.
   B → A open.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED",
@@ -900,10 +884,10 @@ Relation
 ```
 
 Difference
-  Premises differ: A covers cases that B excludes (all 2 ways of matching the variables) ✓
+  Premises differ: A covers cases that B excludes (all 2 ways of matching the variables)
     Witness: `G := Equiv.Perm (Fin 3)`, `x := Equiv.swap (0 : Fin 3) 1`, `g := Equiv.swap (1 : Fin 3) 2` satisfies A's premises but not B's.
   Conclusions: no difference found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (G, x, g) ↔ (G, x, g) [all 2/2 alignments refuted]",
@@ -1183,7 +1167,7 @@ Difference
 
 Residual
   No smaller certified residual was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -1210,10 +1194,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 5. One direction with an open converse
@@ -1221,7 +1202,7 @@ Structure
 Validation suite `valid6`, record `valid_0117`.
 
 ~~~~text
-Verdict: A → B proved ✓, B → A open. A and B could not be aligned
+Verdict: A → B proved. B → A open.
 Recorded details:
 ```json
 {
@@ -1245,7 +1226,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -1282,10 +1263,9 @@ Each statement
 ```
 
 Relation
-  A → B proved ✓
+  A → B proved.
   B → A open.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED",
@@ -1334,7 +1314,7 @@ Relation
 
 Difference
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "unaligned (incompatible binder signature)",
@@ -1348,7 +1328,7 @@ Difference
 
 Residual
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": false,
@@ -1375,7 +1355,7 @@ Residual
 }
 ```
 
-Structure
+Structure (description, not a proof)
   Not aligned: different numbers of variables (A: 0, B: 1). All matchings were checked.
   Variables
     A: none
@@ -1389,7 +1369,7 @@ Structure
   Conclusion
     A: `IsAlgebraic ℚ (Real.cos (π / 180))`
     B: `IsAlgebraic ℚ (Real.cos (1 / 180 * π))`
-  Recorded details:
+Recorded details:
 ```json
 {
   "enumeration_exhausted": true,
@@ -1417,7 +1397,7 @@ Structure
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 6. Unaligned, both false
@@ -1425,7 +1405,7 @@ Structure
 Validation suite `valid6`, record `valid_0517`.
 
 ~~~~text
-Verdict: A and B are both false ✓. A and B could not be aligned
+Verdict: A and B are both false.
 Recorded details:
 ```json
 {
@@ -1447,9 +1427,9 @@ Recorded details:
 ```
 
 Each statement
-  A  false — counterexample: `p := 2`, `x := 0` ✓
-  B  false — counterexample: `r := 0`, `k := 0`, `p := 2` ✓
-  Recorded details:
+  A  false — counterexample: `p := 2`, `x := 0`
+  B  false — counterexample: `r := 0`, `k := 0`, `p := 2`
+Recorded details:
 ```json
 {
   "left": {
@@ -1535,10 +1515,9 @@ Each statement
 ```
 
 Relation
-  A ↔ B holds trivially because both are false.
-  B → A proved ✓
-  No direct proof of A ↔ B was found.
-  Recorded details:
+  No direct proof of A ↔ B was found (holds only trivially because both are false).
+  B → A proved.
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED_TRIVIALLY",
@@ -1585,7 +1564,7 @@ Relation
 
 Difference
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "unaligned (incompatible binder signature)",
@@ -1599,7 +1578,7 @@ Difference
 
 Residual
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -1626,7 +1605,7 @@ Residual
 }
 ```
 
-Structure
+Structure (description, not a proof)
   Not aligned: different numbers of variables (A: 2, B: 3). All matchings were checked.
   Variables
     A: `p : ℕ`, `x : ℕ`
@@ -1640,7 +1619,7 @@ Structure
   Conclusion
     A: `∃ k, p = 2 ^ 2 ^ k + 1`
     B: `p = 2 ^ 2 ^ k + 1`
-  Recorded details:
+Recorded details:
 ```json
 {
   "enumeration_exhausted": true,
@@ -1711,7 +1690,7 @@ Structure
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 7. Vacuity
@@ -1719,7 +1698,7 @@ Structure
 Validation suite `valid6`, record `valid_1345`.
 
 ~~~~text
-Verdict: B is vacuously true ✓. Matching was not attempted
+Verdict: B is vacuously true.
 Recorded details:
 ```json
 {
@@ -1744,8 +1723,8 @@ Recorded details:
 
 Each statement
   A  undecided (none found within budget)
-  B  vacuously true (its premises cannot hold together) ✓
-  Recorded details:
+  B  vacuously true (its premises cannot hold together)
+Recorded details:
 ```json
 {
   "left": {
@@ -1810,8 +1789,7 @@ Each statement
 Relation
   A → B holds trivially because B is true.
   B → A open.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED_TRIVIALLY",
@@ -1851,7 +1829,7 @@ Relation
 
 Difference
   Not checked: matching was not attempted.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "vacuous-domain",
@@ -1865,7 +1843,7 @@ Difference
 
 Residual
   Not checked: matching was not attempted.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -1892,7 +1870,7 @@ Residual
 }
 ```
 
-Structure
+Structure (description, not a proof)
   Not aligned: whole-statement analysis returned before matching was attempted.
   Variables
     A: `G : Type u_1`, `H : Subgroup G`
@@ -1906,7 +1884,7 @@ Structure
   Conclusion
     A: `Fintype.card ↥H ≠ Fintype.card G - 1`
     B: `∃ g, g ≠ 1`
-  Recorded details:
+Recorded details:
 ```json
 {
   "enumeration_exhausted": null,
@@ -1994,7 +1972,7 @@ Structure
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 8. Truth derived from an implication (Munkres 23.2)
@@ -2002,7 +1980,7 @@ Structure
 Validation suite `valid6`, record `valid_2105`.
 
 ~~~~text
-Verdict: A and B are both true ✓
+Verdict: A and B are both true.
 Recorded details:
 ```json
 {
@@ -2026,9 +2004,9 @@ Recorded details:
 ```
 
 Each statement
-  A  true (derived from an implication) ✓
-  B  true ✓
-  Recorded details:
+  A  true (derived from an implication)
+  B  true
+Recorded details:
 ```json
 {
   "left": {
@@ -2091,10 +2069,9 @@ Each statement
 ```
 
 Relation
-  A ↔ B holds trivially because both are true.
-  B → A proved ✓
-  No direct proof of A ↔ B was found.
-  Recorded details:
+  No direct proof of A ↔ B was found (holds only trivially because both are true).
+  B → A proved.
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED_TRIVIALLY",
@@ -2148,7 +2125,7 @@ Relation
 Difference
   Premises: no difference found.
   Conclusions: no difference found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (X, A) ↔ (X, A) [1/1 alignments unrefuted]",
@@ -2231,11 +2208,12 @@ Difference
 ```
 
 Residual
-  R: `∀ {X : Type u_1} [inst : TopologicalSpace X] {A : ℕ → Set X}, (∀ (n : ℕ), IsConnected (A n)) → ((∀ (n : ℕ), A n ∩ A (n + 1) ≠ ∅) ↔ ∀ (n : ℕ), ∃ x ∈ A n, x ∈ A (n + 1))`
-  The aligned premises and conclusions are equivalent exactly when R holds ✓
-  R is sufficient for A ↔ B ✓
+  R: `∀ {X : Type u_1} [inst : TopologicalSpace X] {A : ℕ → Set X},
+  (∀ (n : ℕ), IsConnected (A n)) → ((∀ (n : ℕ), A n ∩ A (n + 1) ≠ ∅) ↔ ∀ (n : ℕ), ∃ x ∈ A n, x ∈ A (n + 1))`
+  The aligned premises and conclusions are equivalent exactly when R holds
+  R is sufficient for A ↔ B
   R is open.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -2308,10 +2286,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 9. Exact component residual, refuted within the domain
@@ -2319,7 +2294,7 @@ Structure
 Validation suite `B`, record `orig_vs_ver_147`.
 
 ~~~~text
-Verdict: Undecided as whole statements. The aligned premises and conclusions differ ✓
+Verdict: Undecided as whole statements. The aligned premises and conclusions differ.
 Recorded details:
 ```json
 {
@@ -2332,7 +2307,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -2371,8 +2346,7 @@ Each statement
 Relation
   A → B open.
   B → A open.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -2398,8 +2372,8 @@ Relation
 ```
 
 Difference
-  A difference is certified (see Residual) but was not localized to premises or conclusions. ✓
-  Recorded details:
+  A difference is certified (see Residual), not localized to premises or conclusions.
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (z) ↔ (z) [1/1 alignments unrefuted]",
@@ -2473,10 +2447,9 @@ Difference
 
 Residual
   R: `∀ (z : Fin 4 → ℂ), (∀ (n : Fin 4), z n ≠ 1) → ((∀ (n : Fin 4), ‖z n‖ < 1) ↔ ∀ (n : Fin 4), ‖z n‖ = 1)`
-  The aligned premises and conclusions are equivalent exactly when R holds ✓
-  R is sufficient for A ↔ B ✓
-  R is false at `z := 0`, so the aligned premises and conclusions differ ✓
-  Recorded details:
+  The aligned premises and conclusions are equivalent exactly when R holds
+  R is false at `z := 0`, so the aligned premises and conclusions differ
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -2547,10 +2520,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 10. Exact whole-statement residual
@@ -2560,9 +2530,9 @@ Standalone kernel-checked presentation fixture. A is `True` and B is `False`. Th
 ~~~~text
 Residual
   R: `∀ (n : ℕ), n ≠ 0`
-  A and B are equivalent exactly when R holds ✓
-  R is false at `n := 0`, so A and B are not equivalent ✓
-  Recorded details:
+  A and B are equivalent exactly when R holds
+  R is false at `n := 0`, so A and B are not equivalent
+Recorded details:
 ```json
 {
   "alignment_complete": false,
@@ -2616,7 +2586,7 @@ Residual
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 11. Refuted sufficient residual with equal whole statements
@@ -2626,9 +2596,8 @@ Standalone kernel-checked presentation fixture. Both A and B are `True`. The fix
 ~~~~text
 Residual
   R: `∀ (n : ℕ), n ≠ 0`
-  R is only sufficient for A ↔ B ✓
-  R is false at `n := 0`; R being false does not settle A ↔ B ✓
-  Recorded details:
+  R is false at `n := 0`; R is only sufficient, so this does not settle A ↔ B
+Recorded details:
 ```json
 {
   "alignment_complete": false,
@@ -2675,7 +2644,7 @@ Residual
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 12. Off-domain residual
@@ -2683,7 +2652,7 @@ Residual
 Validation suite `valid6`, record `valid_0422`.
 
 ~~~~text
-Verdict: Undecided as whole statements. Conclusions differ without assuming the premises ✓
+Verdict: Undecided as whole statements. Conclusions differ without assuming the premises.
 Recorded details:
 ```json
 {
@@ -2696,7 +2665,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -2735,8 +2704,7 @@ Each statement
 Relation
   A → B open.
   B → A open.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -2763,10 +2731,10 @@ Relation
 
 Difference
   Premises: no difference found.
-  Conclusions are disjoint on shared premises ✓
-  Conclusions differ without assuming the premises ✓
+  Conclusions are disjoint on shared premises
+  Conclusions differ without assuming the premises
     Witness: `n := 0` makes A's conclusion true and B's false without assuming the premises.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (n) ↔ (n) [1/1 alignments unrefuted]",
@@ -2873,11 +2841,11 @@ Difference
 ```
 
 Residual
-  R: `∀ (n : ℕ), ¬Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1) ↔ Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1)`
-  The aligned premises and conclusions are equivalent exactly when R holds ✓
-  R is sufficient for A ↔ B ✓
-  R is false at `n := 0` (off-domain, not counted as a refutation) ✓
-  Recorded details:
+  R: `∀ (n : ℕ),
+  ¬Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1) ↔ Nat.Prime (10 ^ 10 ^ 10 ^ n + 10 ^ 10 ^ n + 10 ^ n - 1)`
+  The aligned premises and conclusions are equivalent exactly when R holds
+  R is false at `n := 0` (off-domain, not counted as a refutation)
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -2941,10 +2909,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 13. Some matchings remain undecided
@@ -2952,7 +2917,7 @@ Structure
 Validation suite `valid6`, record `valid_0439`.
 
 ~~~~text
-Verdict: B is false ✓
+Verdict: B is false.
 Recorded details:
 ```json
 {
@@ -2975,8 +2940,8 @@ Recorded details:
 
 Each statement
   A  undecided (none found within budget)
-  B  false — counterexample: `p := 2`, `q := 3`, `n := 3` ✓
-  Recorded details:
+  B  false — counterexample: `p := 2`, `q := 3`, `n := 3`
+Recorded details:
 ```json
 {
   "left": {
@@ -3042,8 +3007,7 @@ Each statement
 Relation
   A → B open.
   B → A holds trivially because B is false.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -3080,13 +3044,13 @@ Relation
 ```
 
 Difference
-  Premises differ under 2 of 6 ways of matching the variables (B covers cases that A excludes); 4 are undecided among the remaining matchings ✓
+  Premises differ under 2 of 6 ways of matching the variables (B covers cases that A excludes); 4 are undecided among the remaining matchings
     Witness: `p := 2`, `q := 3`, `n := 2` satisfies B's premises but not A's.
-  Conclusions differ without assuming the premises under 3 of 6 ways of matching the variables; 3 are undecided among the remaining matchings ✓
+  Conclusions differ without assuming the premises under 3 of 6 ways of matching the variables; 3 are undecided among the remaining matchings
     Witness: `p := 1`, `q := 2`, `n := 3` makes A's conclusion true and B's false without assuming the premises.
     Witness: `p := 0`, `q := 3`, `n := 2` makes B's conclusion true and A's false without assuming the premises.
   Counts are per finding. Each matching is counted once per line.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "permuted (q, p, n) ↔ (p, q, n) [4/6 alignments unrefuted]",
@@ -3688,7 +3652,7 @@ Difference
 
 Residual
   Not applicable: no residual was required.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -3715,10 +3679,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 14. Decomposition fallback
@@ -3726,7 +3687,7 @@ Structure
 Validation suite `valid6`, record `valid_1147`.
 
 ~~~~text
-Verdict: Undecided as whole statements. A and B could not be aligned
+Verdict: Undecided as whole statements.
 Recorded details:
 ```json
 {
@@ -3739,7 +3700,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -3778,8 +3739,7 @@ Each statement
 Relation
   A → B open.
   B → A open.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -3807,7 +3767,7 @@ Relation
 Difference
   Not applicable: the statements could not be aligned.
   Decomposition did not pass kernel checking for B.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "unaligned (incompatible binder signature)",
@@ -3821,7 +3781,7 @@ Difference
 
 Residual
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": false,
@@ -3848,7 +3808,7 @@ Residual
 }
 ```
 
-Structure
+Structure (description, not a proof)
   Not aligned: a variable type or conclusion depends on a premise proof. All matchings were checked.
   Variables
     A: `F : Type u_1`
@@ -3863,7 +3823,7 @@ Structure
     A: `Irreducible (Polynomial.X ^ 2 + 1)`
     B: `Irreducible (Polynomial.X ^ 2 + 1)` (depends on `inst✝`)
   Decomposition did not pass kernel checking for B.
-  Recorded details:
+Recorded details:
 ```json
 {
   "enumeration_exhausted": true,
@@ -3927,7 +3887,7 @@ Structure
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 15. Equivalence with a recorded advisory
@@ -3935,7 +3895,7 @@ Structure
 Native v2 rerun of FormalRx record `frx_pair_formalrx_2816`. A includes the premise `hn : 0 < n`. B omits it. The report explains that the proof compares the two statements as a whole.
 
 ~~~~text
-Verdict: A ↔ B proved ✓. Their premises differ ✓
+Verdict: A ↔ B proved. Their premises differ.
 Recorded details:
 ```json
 {
@@ -3959,7 +3919,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -3996,11 +3956,9 @@ Each statement
 ```
 
 Relation
-  A → B proved ✓
-  B → A proved ✓
-  A ↔ B has a direct proof ✓
-  Caution: The proof compares A and B as whole statements.
-  Recorded details:
+  A ↔ B has a direct proof.
+  Caution: the comparison concerns A and B as whole statements.
+Recorded details:
 ```json
 {
   "a_implies_b": "PROVED",
@@ -4070,10 +4028,10 @@ Relation
 ```
 
 Difference
-  Premises differ: B covers cases that A excludes ✓
+  Premises differ: B covers cases that A excludes
     Witness: `n := 0` satisfies B's premises but not A's.
   Conclusions: no difference found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (n) ↔ (n) [all 1/1 alignments refuted]",
@@ -4208,8 +4166,8 @@ Difference
 ```
 
 Residual
-  Not applicable: equivalence is already established.
-  Recorded details:
+  Not applicable: no residual was required.
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -4236,10 +4194,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 16. A universe-specialized refutation
@@ -4247,7 +4202,7 @@ Structure
 Validation suite `valid6`, record `valid_0847`.
 
 ~~~~text
-Verdict: B is false (universe specialization for B) ✓. A and B could not be aligned
+Verdict: B is false (universe specialization for B).
 Recorded details:
 ```json
 {
@@ -4270,8 +4225,8 @@ Recorded details:
 
 Each statement
   A  undecided (none found within budget)
-  B  false at the certified universe specialization — counterexample: `α := False` ✓
-  Recorded details:
+  B  false at the certified universe specialization — counterexample: `α := False`
+Recorded details:
 ```json
 {
   "left": {
@@ -4327,8 +4282,7 @@ Each statement
 Relation
   A → B open.
   B → A holds trivially because B is false at the certified universe specialization.
-  No direct proof of A ↔ B was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -4366,7 +4320,7 @@ Relation
 
 Difference
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "unaligned (incompatible binder signature)",
@@ -4380,7 +4334,7 @@ Difference
 
 Residual
   Not applicable: the statements could not be aligned.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": true,
@@ -4407,7 +4361,7 @@ Residual
 }
 ```
 
-Structure
+Structure (description, not a proof)
   Not aligned: different numbers of variables (A: 2, B: 1). All matchings were checked.
   Variables
     A: `X : Type u_1`, `x : X`
@@ -4421,7 +4375,7 @@ Structure
   Conclusion
     A: `¬Countable ↑Set.univ`
     B: `Uncountable α`
-  Recorded details:
+Recorded details:
 ```json
 {
   "enumeration_exhausted": true,
@@ -4477,7 +4431,7 @@ Structure
 }
 ```
 
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 17. An implication with a specialized premise
@@ -4485,7 +4439,7 @@ Structure
 Validation suite `valid6`, record `valid_1471`.
 
 ~~~~text
-Verdict: B → A proved with a universe-specialized premise ✓, A → B open
+Verdict: B → A proved with a universe-specialized premise. A → B open.
 Recorded details:
 ```json
 {
@@ -4509,7 +4463,7 @@ Recorded details:
 Each statement
   A  undecided (none found within budget)
   B  undecided (none found within budget)
-  Recorded details:
+Recorded details:
 ```json
 {
   "left": {
@@ -4547,10 +4501,9 @@ Each statement
 
 Relation
   A → B open.
-  B → A proved with a universe-specialized premise ✓
-  No direct proof of A ↔ B at general universes was found.
-  A universe-specialized equivalence certificate is recorded separately.
-  Recorded details:
+  B → A proved with a universe-specialized premise.
+  Universe-specialized proof details unavailable.
+Recorded details:
 ```json
 {
   "a_implies_b": "UNPROVED",
@@ -4600,7 +4553,7 @@ Relation
 Difference
   Premises: no difference found.
   Conclusions: no difference found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_note": "aligned (α, β, f, x) ↔ (X, Y, f, E) [1/1 alignments unrefuted]",
@@ -4704,7 +4657,7 @@ Difference
 
 Residual
   No smaller certified residual was found.
-  Recorded details:
+Recorded details:
 ```json
 {
   "alignment_complete": false,
@@ -4731,10 +4684,7 @@ Residual
 }
 ```
 
-Structure
-  Not applicable: the statements were aligned.
-
-✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions.
+Every result stated above as proved, true, false, or differing is checked by the Lean kernel.
 ~~~~
 
 ## 18. Compilation failure

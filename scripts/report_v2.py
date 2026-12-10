@@ -1,32 +1,34 @@
 """English presentation of frozen-v2 evidence. The input record is read-only."""
 import argparse
 import json
-import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 SECTIONS = ("verdict", "truth", "relation", "difference", "residual", "structure")
-MARK = "✓"
-LEGEND = "✓ = checked by the Lean kernel. Lines without ✓ are descriptions or open questions."
-COMPACT_LEGEND = "✓ = checked by the Lean kernel."
+FOOTER = "Every result stated above as proved, true, false, or differing is checked by the Lean kernel."
 SIDES = (("left", "A"), ("right", "B"))
 OPEN = "undecided (none found within budget)"
 
 
 def snake_key(key):
-    key = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", key)
-    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower()
+    chars = []
+    for i, ch in enumerate(key):
+        if i and ch.isupper() and key[i-1] != "_" and (
+            not key[i-1].isupper() or (i+1 < len(key) and key[i+1].islower())
+        ):
+            chars.append("_")
+        chars.append(ch.lower())
+    return "".join(chars)
 
 
 def normalize(value):
-    """Normalize JSON object keys, never identifiers or string values."""
     if isinstance(value, list):
         return [normalize(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    return {snake_key(key): normalize(item) for key, item in value.items()}
+    if isinstance(value, dict):
+        return {snake_key(key): normalize(item) for key, item in value.items()}
+    return value
 
 
 def verified(cert):
@@ -34,25 +36,25 @@ def verified(cert):
             and bool(cert.get("cert_kind")) and bool(cert.get("theorem_type")))
 
 
+def certificates(value):
+    if isinstance(value, dict):
+        if verified(value):
+            yield value
+        else:
+            for item in value.values():
+                yield from certificates(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from certificates(item)
+
+
 def code(value):
-    # Fold pretty-printer line breaks in math, but preserve literal and quoted-name whitespace.
     text = str(value)
-    if not any(marker in text for marker in ('"', "«", "--", "/-")):
-        text = re.sub(r"\n[ \t]*", " ", text)
-    text = re.sub(r"[\u3400-\u9fff]", lambda m: f"\\u{ord(m[0]):04x}", text)
-    ticks = chr(96) * (1 + max((len(x) for x in re.findall(chr(96) + "+", text)), default=0))
-    padding = " " if text.startswith(chr(96)) or text.endswith(chr(96)) else ""
-    return ticks + padding + text + padding + ticks
-
-
-def prose(value):
-    text = str(value or "").replace("S₁", "A").replace("S₂", "B").replace(MARK, "")
-    text = re.sub(r"\b(left|reference)\b", "A", text, flags=re.I)
-    text = re.sub(r"\b(right|candidate)\b", "B", text, flags=re.I)
-    text = re.sub(r"\[pass2[^]]*\]", "", text, flags=re.I)
-    if re.search(r"[\u3400-\u9fff]|\b[A-Z]{2,}_[A-Z_]+\b", text):
-        return ""
-    return " ".join(text.split())
+    fence = chr(96)
+    while fence in text:
+        fence += chr(96)
+    pad = " " if text.startswith(chr(96)) or text.endswith(chr(96)) else ""
+    return fence + pad + text + pad + fence
 
 
 def assignment(items, label=None):
@@ -60,19 +62,34 @@ def assignment(items, label=None):
              if x.get("var") and x.get("value") is not None]
     if pairs:
         return ", ".join(pairs)
-    # Some older projections retain just an assignment label. Do not echo narratives.
-    fallback = prose(label)
-    if re.match(r"^[\w'.«»]+\s*:=", fallback):
-        return code(fallback)
+    # Some old records contain just a single assignment label.
+    label = (label or "").removeprefix("[pass2]").strip()
+    name, sep, value = label.partition(":=")
+    if sep and name.strip().replace("'", "_").isidentifier() and value.strip():
+        return code(label)
     return ""
 
 
+def assignment_key(items):
+    """Compare actual bound variables, types and values, independent of display order."""
+    if not items or any(not x.get("var") or x.get("value") is None for x in items):
+        return ()
+    return tuple(sorted((x["var"], x.get("type") or "", x["value"]) for x in items))
+
+
 @dataclass
-class Line:
+class Fact:
     text: str
-    proofs: tuple = ()
-    attached: bool = False   # A formula or assignment cited by a checked finding.
-    context: bool = False    # A limitation that qualifies this particular finding.
+    proofs: tuple
+    keys: tuple = ()       # Results also expressed by a more detailed section.
+    human_only: bool = False
+    witness: tuple = ()    # A concrete separation of premises or guarded conclusions.
+
+
+@dataclass
+class Note:
+    text: str
+    context: bool = False
 
 
 @dataclass
@@ -80,17 +97,15 @@ class Block:
     title: str
     lines: list = field(default_factory=list)
     details: dict = field(default_factory=dict)
+    formula: str = ""
 
-    def claim(self, text, *proofs):
+    def claim(self, text, *proofs, keys=(), human_only=False, witness=()):
         if not proofs or not all(verified(p) for p in proofs):
-            raise ValueError("a marked finding requires its recorded certificates")
-        self.lines.append(Line(text, tuple(proofs)))
+            raise ValueError("a fact requires a verified certificate")
+        self.lines.append(Fact(text, proofs, keys, human_only, witness))
 
     def note(self, text):
-        self.lines.append(Line(text))
-
-    def evidence(self):
-        return any(line.proofs for line in self.lines)
+        self.lines.append(Note(text))
 
 
 def first_cert(*items):
@@ -98,7 +113,9 @@ def first_cert(*items):
 
 
 def side_cert(side):
-    return first_cert(side.get("certificate"), side.get("vacuity_certificate"))
+    if side.get("status") == "VACUOUS_TRUE":
+        return first_cert(side.get("vacuity_certificate"))
+    return first_cert(side.get("certificate"))
 
 
 def sides(r):
@@ -119,8 +136,6 @@ def truth(r):
     for i, ((_, name), side) in enumerate(zip(SIDES, sides(r)), 1):
         state = side.get("status")
         cert = side_cert(side)
-        if state == "VACUOUS_TRUE":
-            cert = first_cert(side.get("vacuity_certificate"))
         if not cert or state not in ("PROVED_TRUE", "REFUTED_FALSE", "VACUOUS_TRUE"):
             block.note(f"{name}  " + (OPEN if side else "undecided (truth search unreported)"))
             continue
@@ -132,7 +147,11 @@ def truth(r):
         text = f"{name}  {word}" + scope_note(side) + source_note(side)
         if witness:
             text += " — counterexample: " + witness
-        block.claim(text, cert)
+        state_key = {"PROVED_TRUE": "true", "REFUTED_FALSE": "false", "VACUOUS_TRUE": "vacuous"}[state]
+        keys = (name + ":" + state_key,)
+        if state == "VACUOUS_TRUE":
+            keys += (name + ":true",)
+        block.claim(text, cert, keys=keys)
     return block
 
 
@@ -142,62 +161,49 @@ def relation(r):
     if not l:
         b.note("Undecided: no logical relation recorded.")
         return b
-    a, other = sides(r)
-    states = [side.get("status") if side_cert(side) else None for side in (a, other)]
-    both_true = all(x in ("VACUOUS_TRUE", "PROVED_TRUE") for x in states)
+    pair = sides(r)
+    certs = [side_cert(side) for side in pair]
+    states = [side.get("status") if cert else None for side, cert in zip(pair, certs)]
+    direct = first_cert(l.get("equiv_cert"))
+    both_true = all(state in ("PROVED_TRUE", "VACUOUS_TRUE") for state in states)
     both_false = states == ["REFUTED_FALSE", "REFUTED_FALSE"]
-    cert_iff = first_cert(l.get("equiv_cert"))
-    trivial_pair = (both_true or both_false) and l.get("a_implies_b_by_truth") and l.get("b_implies_a_by_truth")
-    if trivial_pair:
-        reason = "true" if both_true else "false"
-        scope = " as universal statements" if any(s.get("universe_specialized") for s in (a, other)) else ""
-        # These flags report a logical consequence. They are not an Iff certificate.
-        b.note(f"A ↔ B holds trivially because both are {reason}{scope}.")
-    for key, arrow, src, dst, names in (("a_implies_b", "A → B", 0, 1, ("A", "B")),
-                                        ("b_implies_a", "B → A", 1, 0, ("B", "A"))):
-        cert = first_cert(l.get(key + "_cert"))
-        reason = ""
-        if l.get(key + "_by_truth") and not trivial_pair:
-            if states[src] == "REFUTED_FALSE":
-                reason = names[0] + " is false" + scope_note((a, other)[src])
-            elif states[dst] in ("PROVED_TRUE", "VACUOUS_TRUE"):
-                reason = names[1] + " is true"
-        if cert:
-            scope = " with a universe-specialized premise" if cert.get("cert_kind") == "one_way_level_specialized_imp" else ""
-            b.claim(arrow + " proved" + scope + (" (also holds trivially because " + reason + ")" if reason else ""), cert)
-        elif reason:
-            b.note(f"{arrow} holds trivially because {reason}.")
-        elif l.get(key) == "DISPROVED" and l.get("status") == "INEQUIVALENT" and verified(l.get("certificate")):
-            b.claim(arrow + " fails" + (" at the certified universe specialization" if (a, other)[dst].get("universe_specialized") else ""),
-                    l["certificate"])
-        elif not trivial_pair and not cert_iff:
-            b.note(arrow + " open.")
-    if cert_iff:
-        b.claim("A ↔ B has a direct proof", cert_iff)
+    trivial = (both_true or both_false) and l.get("a_implies_b_by_truth") and l.get("b_implies_a_by_truth")
+    if direct:
+        b.claim("A ↔ B has a direct proof.", direct, keys=("iff",))
     else:
-        b.note("No direct proof of A ↔ B at general universes was found." if r.get("level_specialized_equiv")
-               else "No direct proof of A ↔ B was found.")
-    if r.get("level_specialized_equiv"):
-        cert = first_cert(r.get("level_specialized_equiv_cert"))
-        if cert:
-            b.claim("A ↔ B holds at a universe specialization", cert)
-            b.details["level_specialized_equiv_cert"] = cert
-        elif r.get("has_level_specialized_equiv_cert") and r.get("level_specialized_equiv_cert_kind") == "level_specialized_equiv":
-            # Batch output exports certificate presence and kind, not its theorem text.
-            b.note("A universe-specialized equivalence certificate is recorded separately.")
+        if trivial:
+            reason = "true" if both_true else "false"
+            scope = " at the recorded universe scope" if any(s.get("universe_specialized") for s in pair) else ""
+            b.claim(f"No direct proof of A ↔ B was found (holds only trivially because both are {reason}{scope}).",
+                    *certs, human_only=True)
+        for key, arrow, src, dst in (("a_implies_b", "A → B", 0, 1), ("b_implies_a", "B → A", 1, 0)):
+            cert = first_cert(l.get(key + "_cert"))
+            if cert:
+                scope = " with a universe-specialized premise" if cert.get("cert_kind") == "one_way_level_specialized_imp" else ""
+                b.claim(arrow + " proved" + scope + ".", cert, keys=(key,))
+            elif trivial:
+                continue
+            elif l.get(key + "_by_truth") and states[src] == "REFUTED_FALSE":
+                b.claim(f"{arrow} holds trivially because {'AB'[src]} is false" + scope_note(pair[src]) + ".",
+                        certs[src], human_only=True)
+            elif l.get(key + "_by_truth") and states[dst] in ("PROVED_TRUE", "VACUOUS_TRUE"):
+                b.claim(f"{arrow} holds trivially because {'AB'[dst]} is true.", certs[dst], human_only=True)
+            elif l.get(key) == "DISPROVED" and l.get("status") == "INEQUIVALENT" and verified(l.get("certificate")):
+                b.claim(arrow + " fails" + scope_note(pair[dst]) + ".", l["certificate"], human_only=True)
+            else:
+                b.note(arrow + " open.")
+    if r.get("level_specialized_equiv") and not direct:
+        scoped = first_cert(r.get("level_specialized_equiv_cert"))
+        if scoped:
+            b.claim("A ↔ B has a direct proof at a universe specialization.", scoped, keys=("specialized_iff",))
+            b.details["level_specialized_equiv_cert"] = scoped
+        elif r.get("has_level_specialized_equiv_cert"):
+            b.note("Universe-specialized proof details unavailable.")
     warning = l.get("advisory_warning")
-    if warning:
-        messages = {
-            "The equivalence certificate compares the closed propositions.":
-                "The proof compares A and B as whole statements.",
-            "Equivalence uses proofs of aligned components.":
-                "The proof compares the premises and conclusions after matching the variables.",
-            "Both statements have refutation certificates and a direct equivalence proof.":
-                "Both statements are false. There is also a direct proof of their equivalence.",
-            "Both statements hold. The structural layer records a witness for each admissible correspondence.":
-                "Both statements are true. An example shows a difference for every way of matching their variables.",
-        }
-        b.note("Caution: " + messages.get(warning, "The proof has an additional note in the verbose report."))
+    if warning == "The equivalence certificate compares the closed propositions.":
+        b.note("Caution: the comparison concerns A and B as whole statements.")
+    elif warning == "Equivalence uses proofs of aligned components.":
+        b.note("The comparison uses the matched premises and conclusions.")
     return b
 
 
@@ -211,6 +217,7 @@ class Finding:
     witness: str = ""
     direction: str = ""
     localizes: bool = False
+    assignment: tuple = ()
 
 
 # Disjoint conclusions may both be false. Disjointness alone does not separate a matching.
@@ -271,7 +278,7 @@ def matching_findings(match, index):
         if w.get("abstracted_term"):
             witness += " (abstracted term: " + code(w["abstracted_term"]) + ")"
         result.append(Finding(kind, phrase, cert, index, target != "ABSTRACT_SUBJECT_BOUND", witness, yes,
-                              target in ("ASSUMPTIONS", "CONCLUSIONS_ON_SHARED")))
+                              target in ("ASSUMPTIONS", "CONCLUSIONS_ON_SHARED"), assignment_key(w.get("assignment"))))
     cert = first_cert(match.get("refutation_cert"))
     if cert and not any(f.difference and f.kind in ("contract", "premise") for f in result):
         result.append(Finding("contract", "The aligned premises and conclusions differ", cert, index))
@@ -358,7 +365,7 @@ def difference(r, align):
     residual_proofs = exact_difference_proofs(s.get("residual") or r.get("residual") or {}, "CONTRACT")
     unlocalized = residual_proofs and not any(f.localizes for f in align.findings)
     if unlocalized:
-        b.claim("A difference is certified (see Residual) but was not localized to premises or conclusions.", *residual_proofs)
+        b.claim("A difference is certified (see Residual), not localized to premises or conclusions.", *residual_proofs, keys=("component_difference",))
     if not s.get("aligned") and not residual_proofs:
         b.note(not_aligned(s))
     elif not align.count and not align.findings:
@@ -378,12 +385,13 @@ def difference(r, align):
                 subject = "Premises" if kind == "premise" else "Conclusions"
                 b.note(subject + ": no difference found.")
             for phrase, fs in statements:
-                b.claim(align.describe(phrase, fs), *(f.proof for f in fs))
+                key = ("component" if kind == "contract" else kind) + "_difference" if fs[0].difference and align.covers_all(fs) else ""
+                b.claim(align.describe(phrase, fs), *(f.proof for f in fs), keys=(key,) if key else ())
                 # One concrete example per direction and scope; verbose retains every matching.
                 seen = set()
                 for f in fs:
                     if f.witness and f.direction not in seen:
-                        b.lines.append(Line("  " + f.witness + ".", (f.proof,), attached=True))
+                        b.claim("  " + f.witness + ".", f.proof, witness=f.assignment if f.localizes else ())
                         seen.add(f.direction)
         if align.count > 1 and any(not align.covers_all(fs) for fs in phrases.values()):
             b.note("Counts are per finding. Each matching is counted once per line.")
@@ -393,7 +401,7 @@ def difference(r, align):
             b.note("Variable matching stopped at the search budget.")
     warning = split_limit(s)
     if warning:
-        b.lines.append(Line(warning, context=True))
+        b.lines.append(Note(warning, context=True))
     return b
 
 
@@ -418,7 +426,7 @@ def residual(r):
     rr = s.get("residual") or r.get("residual") or {}
     b = Block("Residual", details=rr)
     if rr.get("status") == "TRIVIAL_TRUE":
-        b.note("Not applicable: equivalence is already established.")
+        b.note("Not applicable: no residual was required.")
         return b
     if rr.get("status") != "REDUCED" or not rr.get("residual_stmt"):
         if not s.get("aligned"):
@@ -438,12 +446,13 @@ def residual(r):
     terms = {"CONTRACT": "the aligned premises and conclusions are equivalent",
              "LOGICAL": "the matched statements are pointwise equivalent",
              "CLOSED_IFF": "A and B are equivalent"}
-    b.lines.append(Line("R: " + code(stmt), attached=True))
+    b.formula = stmt
     if exact and kind in terms:
         b.claim(terms[kind][0].upper() + terms[kind][1:] + " exactly when R holds", exact)
-    if suff and not (exact and kind == "CLOSED_IFF"):
+    refuted = recorded_residual_refutation(rr)
+    if suff and not refuted and not (exact and kind == "CLOSED_IFF"):
         b.claim("R is sufficient for A ↔ B" if exact else "R is only sufficient for A ↔ B", suff)
-    if not recorded_residual_refutation(rr):
+    if not refuted:
         b.note("R is open.")
         return b
     value = assignment(rr.get("refute_assignments"), rr.get("refute_witness"))
@@ -458,15 +467,17 @@ def residual(r):
     elif exact and kind == "LOGICAL":
         text += ", so the matched statements are not pointwise equivalent"
     elif suff:
-        text += "; R being false does not settle A ↔ B"
-    b.claim(text, *proofs)
+        text += "; R is only sufficient, so this does not settle A ↔ B"
+        proofs += (suff,)
+    key = {"CONTRACT": "component_difference", "CLOSED_IFF": "not_iff"}.get(kind)
+    b.claim(text, *proofs, keys=(key,) if key and exact and status == "REFUTED_IN_DOMAIN" else ())
     return b
 
 
 def structure(r):
     s = r.get("structural_diff") or {}
     obs = s.get("observation") or {}
-    b = Block("Structure", details=obs)
+    b = Block("Structure (description, not a proof)", details=obs)
     if not obs:
         b.note("Not applicable: the statements were aligned." if s.get("aligned") else not_aligned(s))
     else:
@@ -506,13 +517,19 @@ def structure(r):
 
 
 VERDICTS = {
-    "EQUIVALENT": "A ↔ B proved", "BOTH_TRUE": "A and B are both true",
-    "BOTH_FALSIFIED": "A and B are both false", "LEFT_FALSIFIED": "A is false", "RIGHT_FALSIFIED": "B is false",
-    "LEFT_TRUE_RIGHT_FALSE": "A is true and B is false", "RIGHT_TRUE_LEFT_FALSE": "A is false and B is true",
-    "VACUOUS_LEFT": "A is vacuously true", "VACUOUS_RIGHT": "B is vacuously true",
-    "VACUOUS_BOTH": "A and B are both vacuously true",
-    "BOTH_DIRECTIONS_PROVED": "Both directions hold within their respective universe scopes",
-    "IMPLIES_LEFT_ONLY": "A → B proved", "IMPLIES_RIGHT_ONLY": "B → A proved",
+    "EQUIVALENT": ("A ↔ B proved", ("iff",)),
+    "BOTH_TRUE": ("A and B are both true", ("A:true", "B:true")),
+    "BOTH_FALSIFIED": ("A and B are both false", ("A:false", "B:false")),
+    "LEFT_FALSIFIED": ("A is false", ("A:false",)),
+    "RIGHT_FALSIFIED": ("B is false", ("B:false",)),
+    "LEFT_TRUE_RIGHT_FALSE": ("A is true and B is false", ("A:true", "B:false")),
+    "RIGHT_TRUE_LEFT_FALSE": ("A is false and B is true", ("A:false", "B:true")),
+    "VACUOUS_LEFT": ("A is vacuously true", ("A:vacuous",)),
+    "VACUOUS_RIGHT": ("B is vacuously true", ("B:vacuous",)),
+    "VACUOUS_BOTH": ("A and B are both vacuously true", ("A:vacuous", "B:vacuous")),
+    "BOTH_DIRECTIONS_PROVED": ("Both directions hold within their respective universe scopes", ("a_implies_b", "b_implies_a")),
+    "IMPLIES_LEFT_ONLY": ("A → B proved", ("a_implies_b",)),
+    "IMPLIES_RIGHT_ONLY": ("B → A proved", ("b_implies_a",)),
 }
 
 
@@ -520,22 +537,35 @@ def verdict(r, align):
     tag = r.get("verdict")
     logical = r.get("logical_relation") or {}
     a, other = sides(r)
-    pair_cert = first_cert(logical.get("certificate"), r.get("kernel_cert"))
-    proof = {
-        "EQUIVALENT": first_cert(logical.get("equiv_cert")),
-        "IMPLIES_LEFT_ONLY": first_cert(logical.get("a_implies_b_cert")),
-        "IMPLIES_RIGHT_ONLY": first_cert(logical.get("b_implies_a_cert")),
-        "LEFT_FALSIFIED": side_cert(a), "RIGHT_FALSIFIED": side_cert(other),
-        "VACUOUS_LEFT": first_cert(a.get("vacuity_certificate")),
-        "VACUOUS_RIGHT": first_cert(other.get("vacuity_certificate")),
-    }.get(tag, pair_cert)
-    proof = first_cert(r.get("kernel_cert"), proof) if r.get("has_cert") is not False else None
+    label, keys = VERDICTS.get(tag, ("", ()))
+    top = first_cert(r.get("kernel_cert"))
+    proofs = []
+    if keys and r.get("has_cert") is not False:
+        if top:
+            proofs = [top]  # The CLI serializes the verdict's own certificate.
+        else:
+            # The batch format keeps those certificates in the individual layers.
+            for key in keys:
+                if key == "iff":
+                    cert = first_cert(logical.get("equiv_cert"))
+                elif key in ("a_implies_b", "b_implies_a"):
+                    cert = first_cert(logical.get(key + "_cert"))
+                else:
+                    name, state = key.split(":")
+                    side = a if name == "A" else other
+                    allowed = {"true": ("PROVED_TRUE", "VACUOUS_TRUE"), "false": ("REFUTED_FALSE",),
+                               "vacuous": ("VACUOUS_TRUE",)}
+                    cert = side_cert(side) if side.get("status") in allowed[state] else None
+                if not cert:
+                    proofs = []
+                    break
+                proofs.append(cert)
     b = Block("Verdict", details={"verdict": tag, "method": r.get("method"),
-              "certificate": logical.get("certificate") or proof})
-    if tag in VERDICTS and proof:
-        text = VERDICTS[tag]
+              "certificate": logical.get("certificate") or top})
+    if proofs:
+        text = label
         if tag in ("IMPLIES_LEFT_ONLY", "IMPLIES_RIGHT_ONLY"):
-            if proof.get("cert_kind") == "one_way_level_specialized_imp":
+            if proofs[0].get("cert_kind") == "one_way_level_specialized_imp":
                 text += " with a universe-specialized premise"
         elif "FALS" in tag or tag.endswith("TRUE_LEFT_FALSE"):
             scoped = [name for (_,name),side in zip(SIDES,(a,other)) if side.get("universe_specialized")]
@@ -543,7 +573,7 @@ def verdict(r, align):
                 text += " (universe specialization for " + " and ".join(scoped) + ")"
         if tag in ("LEFT_FALSIFIED", "RIGHT_FALSIFIED"):
             text += source_note(a if tag == "LEFT_FALSIFIED" else other)
-        b.claim(text, proof)
+        b.claim(text, *proofs, keys=keys)
         if tag.startswith("IMPLIES_"):
             b.note("B → A open." if tag == "IMPLIES_LEFT_ONLY" else "A → B open.")
     else:
@@ -553,9 +583,9 @@ def verdict(r, align):
     whole = exact_difference_proofs(rr, "CLOSED_IFF")
     components = exact_difference_proofs(rr, "CONTRACT")
     if whole:
-        if tag not in VERDICTS or not proof:
+        if not proofs:
             b.lines.clear()
-        b.claim("A and B are not equivalent", *whole)
+        b.claim("A and B are not equivalent", *whole, keys=("not_iff",))
     else:
         # A local observation belongs in Difference until it covers every matching.
         for kind, phrase in (("premise", "Their premises differ"), ("contract", "The aligned premises and conclusions differ"),
@@ -569,15 +599,13 @@ def verdict(r, align):
                 phrase = next((p for p in phrases if align.covers_all([f for f in fs if f.description == p])), None)
                 fs = [f for f in fs if f.description == phrase]
             if fs and align.covers_all(fs):
-                b.claim(align.describe(phrase, fs), *(f.proof for f in fs))
+                key = ("component" if kind == "contract" else kind) + "_difference" if fs[0].difference and align.covers_all(fs) else ""
+                b.claim(align.describe(phrase, fs), *(f.proof for f in fs), keys=(key,) if key else ())
                 break
         else:
             if components:
-                b.claim("The aligned premises and conclusions differ", *components)
-            elif s.get("observation"):
-                b.note("A and B could not be aligned." if s["observation"].get("reason") != "alignment_not_attempted"
-                       else "Matching was not attempted.")
-    if len(b.lines) > 1 and b.lines[-1].proofs and split_limit(s):
+                b.claim("The aligned premises and conclusions differ", *components, keys=("component_difference",))
+    if len(b.lines) > 1 and isinstance(b.lines[-1], Fact) and split_limit(s):
         b.lines[-1].text += " (" + split_limit(s).rstrip(".") + ")"
     return b
 
@@ -598,61 +626,72 @@ KEYS = {"verdict", "method", "has_cert", "kernel_cert", "statement_truth", "logi
         "level_specialized_equiv_cert_kind"}
 
 
-def report_blocks(record, sections=SECTIONS):
-    selected = {sections} if isinstance(sections, str) else set(sections)
+def report_blocks(record, sections=None, *, compact=False, omit_empty=False):
+    default = sections is None
+    selected = set(SECTIONS if default else [sections] if isinstance(sections, str) else sections)
     if selected - set(SECTIONS):
         raise ValueError("unknown sections: " + ", ".join(sorted(selected - set(SECTIONS))))
-    r = {snake_key(k): normalize(v) for k,v in record.items() if snake_key(k) in KEYS}
+    r = {snake_key(k): normalize(v) for k, v in record.items() if snake_key(k) in KEYS}
+    s = r.get("structural_diff") or {}
+    if default and s.get("aligned") and not s.get("observation"):
+        selected.discard("structure")
     align = analyze_alignment(r) if selected.intersection(("verdict", "difference")) else None
     builders = {"verdict": lambda: verdict(r, align), "truth": lambda: truth(r),
                 "relation": lambda: relation(r), "difference": lambda: difference(r, align),
                 "residual": lambda: residual(r), "structure": lambda: structure(r)}
-    return [builders[k]() for k in SECTIONS if k in selected]
+    blocks = {key: builders[key]() for key in SECTIONS if key in selected}
+
+    # Every fact must point to an actual certificate in this normalized input.
+    source = {id(cert) for cert in certificates(r)}
+    for block in blocks.values():
+        for line in block.lines:
+            if isinstance(line, Fact) and (not line.proofs or any(id(c) not in source for c in line.proofs)):
+                raise ValueError("a fact cites a certificate absent from this record")
+
+    if compact:
+        for block in blocks.values():
+            limits = [line.text for line in block.lines if isinstance(line, Note) and line.context]
+            block.lines = [line for line in block.lines if isinstance(line, Fact) and not line.human_only]
+            if limits:
+                for fact in block.lines:
+                    fact.text += " (" + " ".join(limits) + ")"
+        if default and "difference" in blocks and "residual" in blocks:
+            rr = s.get("residual") or r.get("residual") or {}
+            key = assignment_key(rr.get("refute_assignments"))
+            if key and align.count == 1 and exact_difference_proofs(rr, "CONTRACT") and any(
+                line.witness == key for line in blocks["difference"].lines
+            ):
+                del blocks["residual"]
+        if "verdict" in blocks:
+            detailed = {key for name, block in blocks.items() if name != "verdict" for line in block.lines for key in line.keys}
+            summary = blocks["verdict"]
+            summary.lines = [line for line in summary.lines if not line.keys or not detailed.issuperset(line.keys)]
+    return [b for b in blocks.values() if not (compact or omit_empty) or any(isinstance(x, Fact) for x in b.lines)]
 
 
-def format_block(block, compact, verbose):
-    lines = []
-    evidence = block.evidence()
-    for item in block.lines:
-        if compact and not (item.proofs or (item.attached and evidence)):
-            continue
-        text = item.text
-        if item.proofs and not item.attached:
-            # Scope limitations accompany the claim even when a compact prompt hides descriptive rows.
-            if compact:
-                limits = [l.text.rstrip(".") for l in block.lines if l.context]
-                if limits:
-                    text += " (" + "; ".join(limits) + ")"
-            text += " " + MARK
-        lines.append(text)
-    if not lines and not verbose:
-        return ""
+def format_block(block, verbose):
+    lines = [line.text for line in block.lines]
+    if block.formula:
+        lines.insert(0, "R: " + code(block.formula))
+    if block.title == "Verdict":
+        body = "Verdict: " + " ".join(line.rstrip(".") + "." for line in lines)
+    else:
+        body = block.title + "\n" + "\n".join("  " + line for line in lines)
     if verbose and block.details:
         raw = json.dumps(block.details, ensure_ascii=False, sort_keys=True, indent=2)
-        raw = re.sub(r"[\u3400-\u9fff]", lambda m: f"\\u{ord(m[0]):04x}", raw)
-        lines.append("Recorded details:\n" + chr(96) * 3 + "json\n" + raw + "\n" + chr(96) * 3)
-    if block.title == "Verdict":
-        if len(lines) > 1 and lines[1] in ("B → A open.", "A → B open."):
-            lines[:2] = [lines[0] + ", " + lines[1]]
-        body = " ".join(line.rstrip(".") + "." for line in lines if not line.startswith("Recorded details:"))
-        diagnostics = next((line for line in lines if line.startswith("Recorded details:")), "")
-        return "Verdict: " + body.rstrip(".") + ("\n" + diagnostics if diagnostics else "")
-    return block.title + "\n" + "\n".join("  " + line for line in lines)
+        body += "\nRecorded details:\n" + chr(96)*3 + "json\n" + raw + "\n" + chr(96)*3
+    return body
 
 
-def render(record, sections=SECTIONS, compact=False, verbose=False, omit_empty=False):
-    """Present existing certificates. Compact output takes precedence over diagnostics."""
+def render(record, sections=None, compact=False, verbose=False, omit_empty=False):
     if not isinstance(record, dict):
         raise ValueError("expected one JSON object")
     if record.get("status", "OK") != "OK":
         return "Input: " + input_status(str(record.get("status"))) + "; no result available."
-    blocks = report_blocks(record, sections)
-    parts = [format_block(b, compact, verbose and not compact) for b in blocks
-             if not (omit_empty or compact) or b.evidence()]
-    parts = [p for p in parts if p]
-    if not parts:
+    blocks = report_blocks(record, sections, compact=compact, omit_empty=omit_empty)
+    if not blocks:
         return ""
-    return "\n\n".join(parts) + "\n\n" + (COMPACT_LEGEND if compact else LEGEND)
+    return "\n\n".join([format_block(b, verbose and not compact) for b in blocks] + [FOOTER])
 
 
 def read_records(stream):
@@ -669,7 +708,7 @@ def read_records(stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sections", default=",".join(SECTIONS), help="comma-separated module names")
+    parser.add_argument("--sections", help="comma-separated module names")
     parser.add_argument("--compact", action="store_true")
     parser.add_argument("--omit-empty", action="store_true")
     parser.add_argument("--verbose", action="store_true")
@@ -700,7 +739,7 @@ def main():
             for i, record in enumerate(records):
                 if i:
                     print()
-                print(render(record, args.sections.split(","), compact=args.compact, verbose=args.verbose, omit_empty=args.omit_empty))
+                print(render(record, args.sections.split(",") if args.sections else None, compact=args.compact, verbose=args.verbose, omit_empty=args.omit_empty))
         finally:
             if args.command == "render" and args.path:
                 stream.close()

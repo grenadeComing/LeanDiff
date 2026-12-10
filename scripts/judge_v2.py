@@ -11,23 +11,27 @@ def build_prompt(statement_a, statement_b, record, *, reference_side, sections=N
         s = record.get("structural_diff") or record.get("structuralDiff") or {}
         rr = normalize(s.get("residual") or record.get("residual") or {})
         refuted = rr.get("refute_status") == "REFUTED_IN_DOMAIN" and recorded_residual_refutation(rr)
-        sections = [key for key in SECTIONS if key != "residual" or refuted]
-    report = render(record, sections=sections, compact=True)
+        if not refuted:
+            sections = [key for key in SECTIONS if key != "residual"]
+    report = render(record, sections=sections, compact=True) if record.get("status", "OK") == "OK" else ""
     first, second = (statement_a, statement_b) if reference_side == "A" else (statement_b, statement_a)
     other = "B" if reference_side == "A" else "A"
-    evidence = (f"Statement 1 = {reference_side}. Statement 2 = {other}.\n" + report
-                if report else "No certified findings in the selected modules.")
     context = record.get("header", "") if header is None else header
     # Keep the experiment's stat_diff_full wrapper verbatim. The A/B key is
     # inside the evidence block so the reference is always Statement 1.
-    return "\n\n".join([
+    parts = [
         "Determine whether the following two Lean 4 statements have the same mathematical meaning.\n"
         "Variable renaming, reordered assumptions, or mathematically equivalent reformulations count as SAME; "
         "added or missing assumptions, stronger or weaker conclusions, or different domains/types count as DIFFERENT.",
         f"Context:\n```lean4\n{(context or '').strip()}\n```",
         f"Statement 1:\n```lean4\n{first.strip()}\n```",
         f"Statement 2:\n```lean4\n{second.strip()}\n```",
-        "Below is the output of an automated Lean comparison tool.\n\n" + evidence,
+    ]
+    if report:
+        parts.append("Below is the output of an automated Lean comparison tool.\n\n"
+                     f"Statement 1 = {reference_side}. Statement 2 = {other}.\n" + report)
+    parts.append(
         "Write 1 to 3 brief sentences of reasoning under `REASONING:`, "
         "then on the last line output `FINAL_VERDICT: SAME`, `FINAL_VERDICT: DIFFERENT`, or `FINAL_VERDICT: UNKNOWN`.",
-    ])
+    )
+    return "\n\n".join(parts)
