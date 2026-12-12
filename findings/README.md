@@ -3,7 +3,7 @@
 This directory collects LeanDiff's kernel-checked findings across published Lean 4 benchmarks—including false statements, vacuous theorems shipped with upstream proofs, and cross-fork version differences—so maintainers and readers can inspect individual problem IDs and reproduce key cases directly in Lean `v4.36.0`.
 
 - **Aggregate counts & paper tables:** see [`benchmarks/README.md`](../benchmarks/README.md) (Paper Tables 7–8 and Appendix C).
-- **Full per-problem index:** [`catalog.jsonl`](catalog.jsonl) (**340 audit records with 3 runnable reproductions**: **294** single-statement findings across six external corpora, **14** miniF2F cross-fork differences, and **32** ProofNet / ProofNet# reference refutations).
+- **Full per-problem index:** [`catalog.jsonl`](catalog.jsonl) (**340 audit records with 4 runnable reproductions**: **294** single-statement findings across six external corpora, **14** miniF2F cross-fork differences, and **32** ProofNet / ProofNet# reference refutations).
 - **Pinned corpus revisions & SHA-256 checksums:** [`sources.json`](sources.json) (every record in `catalog.jsonl` references its `source_id` and `frozen_input_sha256`; cross-fork records list left and right sources separately).
 - **Minimal Lean reproductions:** [`repros/`](repros/) (verified with `lake env lean` under Lean `v4.36.0` / Mathlib `v4.36.0` from `main`).
 
@@ -52,7 +52,7 @@ Two zero matrices over `ZMod 2` refute all three published statements:
 lake env lean findings/repros/deepseek_column_full_rank.lean
 ```
 
-*(Note: among the 31 DeepSeek-ProverBench items flagged under Lean `v4.36.0`, **13** depend on header variables omitted without `include` after Lean 4.11 and **2** pair a universally quantified goal with global `axiom` declarations. Those 15 items are tagged explicitly via `environment_note` in [`catalog.jsonl`](catalog.jsonl) and separated from the 16 affected statements—three of which share the `column_full_rank` definition above.)*
+*(Note: `_2` and `_3` also include the equivalence from `_1` as a header `axiom`, which masks the bug when those theorems are proved from their headers. Changing the body to `LinearIndependent K Aᵀ` makes the full equivalence provable without the benchmark axioms. See the dedicated **[DeepSeek-ProverBench tracker](deepseek_proverbench.md)** for all 31 checked records: 16 affected statements separated from 13 Lean ≥4.11 `include` notes and 2 global-`axiom` entries.)*
 
 ---
 
@@ -71,6 +71,19 @@ lake env lean findings/repros/deepseek_column_full_rank.lean
 lake env lean findings/repros/minif2f_mathd_numbertheory_582.lean
 ```
 
+*(See the dedicated **[miniF2F tracker](minif2f.md)** for all 6 `yangky11/miniF2F-lean4` findings checked against HEAD `5746b7d6`—including [`aime_1988_p3`](repros/minif2f_aime_1988_p3.lean)—all 10 `miniF2F-v2s` findings, and all 14 cross-fork differences.)*
+
+---
+
+## Upstream Reporting Tracker
+
+Per-benchmark tracking pages record what has been reported upstream, maintainer responses, merged fixes, and retests as LeanDiff evolves.
+
+| Benchmark | Tracker page | Records | Reported upstream | Confirmed / fixed |
+| :--- | :--- | ---: | :--- | :--- |
+| miniF2F (`yangky11` & `v2s`) | [`minif2f.md`](minif2f.md) | 30 (6 + 10 single; 14 cross-fork) | `aime_1988_p3` ready for PR on `yangky11/miniF2F-lean4` | 2 fixed in [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33); 2 pending in [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34); 10/10 `v2s` in [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) |
+| DeepSeek-ProverBench | [`deepseek_proverbench.md`](deepseek_proverbench.md) | 31 (16 affected + 15 env/axiom) | *(pending HF Discussion for `column_full_rank`)* | — |
+
 ---
 
 ## Full Catalog (`catalog.jsonl`)
@@ -82,11 +95,11 @@ lake env lean findings/repros/minif2f_mathd_numbertheory_582.lean
 | **Single-statement audit (6 external corpora)** | **294** | **274** `FALSIFIED`, **20** `VACUOUS` across 3,851 LeanDiff-checked items (**292** on the 3,769 jointly checked subset reported in Paper Table 7; the 2 extra are NuminaMath `autoformalizer` refutations where `atp-checkers` hit infra errors) |
 | — Lean Workbook Plus (`sample1000, seed=42`) | 183 | 177 falsified, 6 vacuous (**3** vacuous with upstream proofs; **12** exact-statement matches attributed to [`wamlat/prove2me-errors`](https://github.com/wamlat/prove2me-errors/blob/main/audit-data.json)) |
 | — NuminaMath-LEAN (`sample1000, seed=42`) | 64 | 54 falsified, 10 vacuous (**8** vacuous with upstream proofs; 62 on jointly checked subset) |
-| — DeepSeek-ProverBench (full 325) | 31 | 30 falsified, 1 vacuous (**16** affected statements + **13** `lean_4_36_missing_include` + **2** `upstream_global_axiom`) |
-| — miniF2F-v2s (`905eca84`) | 10 | 9 falsified, 1 vacuous (all **10/10** confirmed in [`ibrahimmian36/minif2f-v2-audit`](https://github.com/ibrahimmian36/minif2f-v2-audit)) |
-| — miniF2F (`6306b5f`) | 6 | 4 falsified, 2 vacuous |
+| — DeepSeek-ProverBench (full 325) | 31 | 30 falsified, 1 vacuous (**16** affected statements + **13** `lean_4_36_missing_include` + **2** `upstream_global_axiom`; see [`deepseek_proverbench.md`](deepseek_proverbench.md)) |
+| — miniF2F-v2s (`905eca84`) | 10 | 9 falsified, 1 vacuous (all **10/10** confirmed in [`ibrahimmian36/minif2f-v2-audit`](https://github.com/ibrahimmian36/minif2f-v2-audit); see [`minif2f.md`](minif2f.md)) |
+| — miniF2F (`6306b5f`) | 6 | 4 falsified, 2 vacuous (2 fixed in [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33), 2 pending in [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34), 1 in Anchor, 1 unfixed on HEAD; see [`minif2f.md`](minif2f.md)) |
 | — PutnamBench (`5fb50bbc`, answers inlined) | 0 | 0 findings within 120 s budget |
-| **Cross-fork Diff (`miniF2F 6306b5f` ↔ `v2s`)** | **14** | Certified premise or conclusion differences across 484 checked pairs (**4** where both versions are proved true), tagged `version_difference` |
+| **Cross-fork Diff (`miniF2F 6306b5f` ↔ `v2s`)** | **14** | Certified premise or conclusion differences across 484 checked pairs (**4** where both versions are proved true), tagged `version_difference` (see [`minif2f.md`](minif2f.md)) |
 | **Reference audit (`ProofNet` / `ProofNet#`)** | **32** | 24 ProofNet + 8 ProofNet# refutations across 24 exercises (all **32/32** marked false in [`marcusm117/ProofNet-Verified`](https://github.com/marcusm117/ProofNet-Verified)) |
 
-Each record includes `kind`, `corpus`, `source_id`, `frozen_input_sha256` (with `left_source` / `right_source` on cross-fork entries), `problem_id`, `verdict`, `leandiff_evidence`, `upstream_status` (`unknown` where prior upstream reporting history was not audited), `external_audit_url` (plus `external_audit_detail` for the 12 Prove2Me matches), and `repro_file`. Full corpus provenance and raw/input SHA-256 checksums are recorded in [`sources.json`](sources.json).
+Each record includes `kind`, `corpus`, `source_id`, `frozen_input_sha256` (with `left_source` / `right_source` on cross-fork entries), `problem_id`, `verdict`, `leandiff_evidence`, `detected_in`, `upstream_status` (`unknown` where prior upstream reporting history was not audited), `reported_date`, `upstream_report_url`, `maintainer_response_url`, `fix_commit`, `retest_status`, `external_audit_url` (plus `external_audit_detail` for the 12 Prove2Me matches), and `repro_file`. Full corpus provenance and raw/input SHA-256 checksums are recorded in [`sources.json`](sources.json).

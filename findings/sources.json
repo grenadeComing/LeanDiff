@@ -27,7 +27,8 @@
     },
     "deepseek_proverbench": {
       "upstream_repo": "https://huggingface.co/datasets/deepseek-ai/DeepSeek-ProverBench",
-      "upstream_file": "DeepSeek-ProverBench (full 325 problems)",
+      "upstream_commit": "3b9f067088e5e005fab91434ddc05a903e0a6252",
+      "upstream_file": "proverbench.jsonl (full 325 problems)",
       "upstream_raw_sha256": "37974883580aa0f4ab053b3e4748170eb90c3bd439e9acdbece4fd896338e1f7",
       "frozen_input_file": "deepseek_proverbench_single_325.jsonl",
       "frozen_input_sha256": "833546d6a4d1c6714603205de083e561f2e2e145827302a32c66a3b1ba4e213c",
