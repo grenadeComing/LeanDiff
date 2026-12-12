@@ -2,7 +2,7 @@
 
 This directory collects LeanDiff's kernel-checked findings across published Lean 4 benchmarks—including false statements, vacuous theorems shipped with upstream proofs, and cross-fork version differences—so maintainers and readers can inspect individual problem IDs and reproduce key cases directly in Lean `v4.36.0`.
 
-- **Aggregate counts & paper tables:** see [`benchmarks/README.md`](../benchmarks/README.md) (Paper Tables 7–8 and Appendix C).
+- **Aggregate counts & paper tables:** see [`benchmarks/README.md`](../benchmarks/README.md) (Paper Tables 8–9 and Appendix C).
 - **Full per-problem index:** [`catalog.jsonl`](catalog.jsonl) (**340 audit records with 5 runnable reproductions**: **294** single-statement findings across six external corpora, **14** miniF2F cross-fork differences, and **32** ProofNet / ProofNet# reference refutations), plus a dedicated tracker for **19** `FormalRx-Test` `corrected_statement` issues ([`formalrx.md`](formalrx.md)).
 - **Pinned corpus revisions & SHA-256 checksums:** [`sources.json`](sources.json) (every record in `catalog.jsonl` references its `source_id` and `frozen_input_sha256`; cross-fork records list left and right sources separately).
 - **Minimal Lean reproductions:** [`repros/`](repros/) (verified with `lake env lean` under Lean `v4.36.0` / Mathlib `v4.36.0` from `main`).
@@ -94,7 +94,7 @@ Per-benchmark tracking pages record what has been reported upstream, maintainer 
 
 | Kind / Corpus | Records | Breakdown & Notes |
 | :--- | ---: | :--- |
-| **Single-statement audit (6 external corpora)** | **294** | **274** `FALSIFIED`, **20** `VACUOUS` across 3,851 LeanDiff-checked items (**292** on the 3,769 jointly checked subset reported in Paper Table 7; the 2 extra are NuminaMath `autoformalizer` refutations where `atp-checkers` hit infra errors) |
+| **Single-statement audit (6 external corpora)** | **294** | **274** `FALSIFIED`, **20** `VACUOUS` across 3,851 LeanDiff-checked items (**292** on the 3,769 jointly checked subset reported in Paper Table 8; the 2 extra are NuminaMath `autoformalizer` refutations where `atp-checkers` hit infra errors) |
 | — Lean Workbook Plus (`sample1000, seed=42`) | 183 | 177 falsified, 6 vacuous (**3** vacuous with upstream proofs; **12** exact-statement matches attributed to [`wamlat/prove2me-errors`](https://github.com/wamlat/prove2me-errors/blob/main/audit-data.json)) |
 | — NuminaMath-LEAN (`sample1000, seed=42`) | 64 | 54 falsified, 10 vacuous (**8** vacuous with upstream proofs; 62 on jointly checked subset) |
 | — DeepSeek-ProverBench (full 325) | 31 | 30 falsified, 1 vacuous (**16** affected statements + **13** `lean_4_36_missing_include` + **2** `upstream_global_axiom`; see [`deepseek_proverbench.md`](deepseek_proverbench.md)) |

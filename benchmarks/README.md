@@ -11,18 +11,20 @@ This directory contains machine-readable JSON summaries for the finalized LeanDi
 | Paper Table / Section | Scope | Summary File |
 | :--- | :--- | :--- |
 | **Table 3** (§4.1) | Overall coverage on ProofNetVerif `test` (1,276 pairs; 811 incorrect) and FormalRx (1,719 mutually loadable pairs) | [`v2.0_paper_metrics.json`](v2.0_paper_metrics.json) · [`v2.0_paper_numbers.json`](v2.0_paper_numbers.json) |
-| **Table 4** (§4.2) | LeanDiff results when BEq+ does not certify equivalence and SemantEq returns `Inconclusive` (strong evidence + completed unresolved open exact residuals) | [`v2.0_paper_metrics.json`](v2.0_paper_metrics.json) · [`v2.0_residual_ablation_683.json`](v2.0_residual_ablation_683.json) |
-| **Table 5** (§4.3) | Agreement with published and SemantEq-revised error labels on ProofNetVerif `test` | [`v2.0_paper_metrics.json`](v2.0_paper_metrics.json) · [`v2.0_supplement_summary.json`](v2.0_supplement_summary.json) |
-| **Table 6** (§4.3) | FormalRx edit-location alignment on non-refuted pairs | [`v2.0_formalrx_location.json`](v2.0_formalrx_location.json) |
-| **Table 7** (§5.1) | Single-statement audit across six external Lean 4 corpora (3,973 statements; 3,769 jointly checked vs. `atp-checkers`) | [`v2.0_external_audit_single.json`](v2.0_external_audit_single.json) |
-| **Table 8** (§5.2) | Full 488-problem pairwise miniF2F Diff audits (cross-fork `6306b5f` ↔ `miniF2F-v2s` and snapshot `7a2d40b` → `6306b5f`) | [`v2.0_minif2f_diff_audit.json`](v2.0_minif2f_diff_audit.json) |
-| **Table 11** (App. B) | Expert-audited revisions on ProofNet-Verified (348 compiled pairs) | [`v2.0_proofnet_verified.json`](v2.0_proofnet_verified.json) |
-| **Table 12** (§4.3, App. B) | Three-arm component-refutation and exact-residual ablation across all 683 exact component residuals from six paired suites | [`v2.0_residual_ablation_683.json`](v2.0_residual_ablation_683.json) |
+| **Table 4** (§4.2) | Standalone candidate-side non-scalar witness ablation on ProofNetVerif `test` (1,276) and FormalRx (1,719), plus ProofNetVerif exercise coverage (`24 → 58 / 161`) | [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json) |
+| **Table 5** (§4.2) | LeanDiff results when BEq+ does not certify equivalence and SemantEq returns `Inconclusive` (strong evidence + completed unresolved open exact residuals) | [`v2.0_paper_metrics.json`](v2.0_paper_metrics.json) · [`v2.0_residual_ablation_683.json`](v2.0_residual_ablation_683.json) |
+| **Table 6** (§4.3) | Agreement with published and SemantEq-revised error labels on ProofNetVerif `test` | [`v2.0_paper_metrics.json`](v2.0_paper_metrics.json) · [`v2.0_supplement_summary.json`](v2.0_supplement_summary.json) |
+| **Table 7** (§4.3) | FormalRx edit-location alignment on non-refuted pairs | [`v2.0_formalrx_location.json`](v2.0_formalrx_location.json) |
+| **Table 8** (§5.1) | Single-statement audit across six external Lean 4 corpora (3,973 statements; 3,769 jointly checked vs. `atp-checkers`) | [`v2.0_external_audit_single.json`](v2.0_external_audit_single.json) · [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json) |
+| **Table 9** (§5.2) | Full 488-problem pairwise miniF2F Diff audits (cross-fork `6306b5f` ↔ `miniF2F-v2s` and snapshot `7a2d40b` → `6306b5f`) | [`v2.0_minif2f_diff_audit.json`](v2.0_minif2f_diff_audit.json) |
+| **Table 12** (App. B) | Expert-audited revisions on ProofNet-Verified (348 compiled pairs) | [`v2.0_proofnet_verified.json`](v2.0_proofnet_verified.json) |
+| **Table 13** (App. B) | Full single-statement non-scalar witness ablation across all 8,705 inputs (4,732 paired + 3,973 external) | [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json) |
+| **Table 14** (§4.3, App. B) | Three-arm component-refutation and exact-residual ablation across all 683 exact component residuals from six paired suites | [`v2.0_residual_ablation_683.json`](v2.0_residual_ablation_683.json) |
 | **§4.1–§4.2** | `SemantEq-Verif` (226 IMO/Putnam/Erdős pairs) and standalone single-statement / `atp-checkers` comparisons | [`v2.0_supplement_summary.json`](v2.0_supplement_summary.json) |
 
 ---
 
-## Controlled Paired Benchmarks (Tables 3–6, §4)
+## Controlled Paired Benchmarks (Tables 3–7, §4)
 
 ### Headline Coverage (Table 3)
 
@@ -36,21 +38,37 @@ This directory contains machine-readable JSON summaries for the finalized LeanDi
 | **Strong evidence (%)** | 4.2% / 0% / 0% / **24.4%** *(198/811)* | 3.8% / 0% / 0% / **20.0%** *(344/1,719)* |
 | **Any evidence (%)** | 4.2% / 0% / 15.7% / **30.9%** *(251/811)* | 3.8% / 0% / 31.9% / **40.5%** *(697/1,719)* |
 
-- **When BEq+ and SemantEq both abstain (Table 4):**
+- **When BEq+ and SemantEq both abstain (Table 5):**
   - **Strong evidence:** **180 / 809 (22.2%)** on ProofNetVerif `test` (179/180 = 99.4% incorrect under SemantEq-revised labels; 140 refuted/vacuous, 6 one-way + located difference, 34 undecided as whole statements with differing components) and **159 / 1,113 (14.3%)** on FormalRx (122 refuted/vacuous, 31 one-way + located difference, 6 undecided with differing components).
   - **Also excluding `atp-checkers` refuted/vacuous pairs:** **155 / 775 (20.0%)** on ProofNetVerif `test` and **124 / 1,075 (11.5%)** on FormalRx.
   - **Completed, unresolved pairs with a smaller open exact residual:** **67 / 595 (11.3%)** on ProofNetVerif `test` and **240 / 785 (30.6%)** on FormalRx (excluding 16 timeouts and 2 abnormal exits on FormalRx; counts strictly smaller unrefuted exact component residuals).
-- **Label & edit-location alignment (Tables 5–6):**
+- **Label & edit-location alignment (Tables 6–7):**
   - ProofNetVerif `test` (revised labels): **156 / 157 (99.4%)** refuted/vacuous, **26 / 26 (100.0%)** one-way with located difference vs. **81 / 108 (75.0%)** without one, **37 / 37 (100.0%)** undecided component differences.
   - FormalRx non-refuted pairs: **83 / 84 (98.8%)** `S₂ → S₁` candidate-broader-domain edits fall in a premise vs. **169 / 234 (72.2%)** without a component diagnosis; **44 / 49 (89.8%)** exact residual refutations fall on premise edits.
 - **Additional paired checks:**
   - **ProofNet / ProofNet# reference audit:** **32 / 32** refuted reference statements (24 ProofNet, 8 ProofNet# across 24 exercises) are marked false in the independent ProofNet-Verified audit.
-  - **ProofNet-Verified (Table 11, 348 compiled pairs):** **156 / 162** faithful pairs certified equivalent (0 false refutations or component differences), **23 / 100** false originals refuted, and **7 / 77** true-but-unfaithful pairs given a component-difference certificate.
+  - **ProofNet-Verified (Table 12, 348 compiled pairs):** **156 / 162** faithful pairs certified equivalent (0 false refutations or component differences), **23 / 100** false originals refuted, and **7 / 77** true-but-unfaithful pairs given a component-difference certificate.
   - **`SemantEq-Verif` (226 pairs):** Equivalence parity (**24** vs. **23** of 92 equivalent pairs), plus **8** candidate refutations and **11** undecided component differences on the 134 non-equivalent pairs.
 
 ---
 
-## Component-Splitting vs. Exact-Residual Ablation (Table 12, 683 Pairs)
+## Non-Scalar Witness Ablation (Tables 4 & 13, 8,705 Statements)
+
+Evaluated on an isolated checkout of frozen `v2.0` (`cbaed0c`, Lean/Mathlib `v4.36.0`) with a single-file toggle patch restricting witness assignments to the seven scalar types (`Nat`, `Int`, `Rat`, `Real`, `Complex`, `Bool`, `Prop`, gated by `LEANDIFF_SCALAR_ONLY=1`, not part of the `v2.0` CLI) while keeping both search passes, scalar equality substitution, direct tactics, vacuity checks, 22 workers, and the 120 s per-statement cap identical:
+
+| Benchmark (standalone candidate side) | Candidates | `atp-checkers` | LeanDiff Scalar | **LeanDiff Full** | Lost overall | Lost on `atp`-missed |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ProofNetVerif `test` | 1,276 | 37 | 54 | **133** | 79 (59.4%) | 78 / 106 (73.6%) |
+| FormalRx | 1,719 | 62 | 157 | **195** | 38 (19.5%) | 36 / 138 (26.1%) |
+
+- **ProofNetVerif exercise breadth:** The 79 additional candidate findings span **39** exercises, lifting exercise coverage from **24** to **58 / 161** (**34** newly covered exercises).
+- **External §5.1 validation (Table 8 common set):** Restricting to scalar witnesses reduced certified findings from **292** to **256** on the 3,769 common statements (and from **277** to **249** on the 3,754 statements after excluding DeepSeek-ProverBench's 13 missing-`include` and 2 global-`axiom` declarations, where the 3 remaining DeepSeek gains share the `column_full_rank` bug).
+- **Full 8,705-statement consistency (Table 13):** Across all 8,705 inputs (4,732 paired + 3,973 external; 8,565 completed in both runs), full LeanDiff retained all **459** scalar-only refutations and added **174** refutations (**459 → 633**; **0** scalar-only-unique refutations, **0** non-scalar leaks, and the same **41** vacuous statements in both runs).
+- Full machine-readable summary: [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json).
+
+---
+
+## Component-Splitting vs. Exact-Residual Ablation (Table 14, 683 Pairs)
 
 Evaluated on top of the frozen `v2.0` engine (`cbaed0c`) using a separate three-arm ablation driver (`exp-b`, not part of the `v2.0` CLI) that isolates whole target $T = \bigvee_{\pi \in \Pi} C_\pi$, unreduced component splitting, and exact residual reduction on identical elaborated targets across all 683 pairs from the six paired suites that produced an exact component residual in the frozen runs (24 workers, uniform 120 s per-pair arm cap starting after elaboration and alignment setup; residual timing includes constructing $R$ and verifying $R \leftrightarrow T$):
 

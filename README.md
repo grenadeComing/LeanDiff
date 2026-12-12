@@ -145,7 +145,7 @@ Every result stated above as proved, true, false, or differing is checked by the
 
 All counts below are from the frozen `v2.0` engine (`cbaed0c`, Lean `v4.36.0`) and link directly to their machine-readable JSON summaries in [`benchmarks/`](benchmarks/README.md). Verified per-problem findings, minimal Lean reproductions (including Lean Workbook Plus `#26685` and DeepSeek-ProverBench `column_full_rank`), and cross-fork differences are collected in **[`findings/`](findings/README.md)**.
 
-### 1. Screening Published Lean 4 Benchmarks (Paper §5.1, Table 7)
+### 1. Screening Published Lean 4 Benchmarks (Paper §5.1, Table 8)
 
 Under a 120 s per-statement cap across six external Lean 4 corpora (**3,973** statements total; **3,769** jointly checked by LeanDiff on Lean `v4.36.0` and `atp-checkers` `3e7e99d0` on Lean `v4.30.0-rc2`, counting target-declaration `proven` counterexample or vacuity findings):
 
@@ -165,7 +165,7 @@ Under a 120 s per-statement cap across six external Lean 4 corpora (**3,973** st
 - **Independent manual audit:** All **10 / 10** miniF2F-v2s findings appear in an [independent manual audit](https://github.com/ibrahimmian36/minif2f-v2-audit) of the same release.
 - **Summary JSON:** [`benchmarks/v2.0_external_audit_single.json`](benchmarks/v2.0_external_audit_single.json)
 
-### 2. Reviewing Changes Between miniF2F Versions (Paper §5.2, Table 8)
+### 2. Reviewing Changes Between miniF2F Versions (Paper §5.2, Table 9)
 
 Full 488-problem pairwise Diff audits comparing forks (`yangky11/miniF2F-lean4 6306b5f` ↔ `miniF2F-v2s 905eca84`) and snapshots (`7a2d40b` JSONL → `6306b5f` Lean):
 
@@ -177,12 +177,13 @@ Full 488-problem pairwise Diff audits comparing forks (`yangky11/miniF2F-lean4 6
 - On the 434 3-way common cross-fork pairs, LeanDiff certifies **309** strict equivalences vs. **302** (`BEq+`) and **305** (`SemantEq`), while adding **9 / 88** strong-evidence verdicts where both baselines abstain.
 - **Summary JSON:** [`benchmarks/v2.0_minif2f_diff_audit.json`](benchmarks/v2.0_minif2f_diff_audit.json)
 
-### 3. Controlled Evaluation & 683-Pair Ablation
+### 3. Controlled Evaluation & Ablations
 
 Full tables indexed by paper table number live in **[`benchmarks/README.md`](benchmarks/README.md)**:
 
-- **ProofNetVerif `test` & FormalRx (Tables 3–6):** **4.2×** (`157 vs. 37`) and **3.2×** (`214 vs. 66`) more refutations/vacuities than `atp-checkers`, and **180 / 809 (22.2%)** and **159 / 1,113 (14.3%)** strong evidence where BEq+ and SemantEq both abstain (with open exact residuals, equivalence parity, label/location alignment, ProofNet-Verified, and `SemantEq-Verif` indexed in [`benchmarks/README.md`](benchmarks/README.md)).
-- **Component-splitting vs. exact-residual ablation (Table 12, 683 pairs across 6 paired suites):** applying the same single-statement refuter under a uniform 120 s budget certifies **27** in-domain differences on whole target $T$, **89** after splitting aligned components, and **74** after exact residual reduction (**0 vs. 4** timeouts, **358.0 s vs. 479.5 s** wall-clock, and **−38.4%** median AST reduction across the 586 open pairs).
+- **ProofNetVerif `test` & FormalRx (Tables 3, 5–7):** **4.2×** (`157 vs. 37`) and **3.2×** (`214 vs. 66`) more refutations/vacuities than `atp-checkers`, and **180 / 809 (22.2%)** and **159 / 1,113 (14.3%)** strong evidence where BEq+ and SemantEq both abstain (with open exact residuals, equivalence parity, label/location alignment, ProofNet-Verified, and `SemantEq-Verif` indexed in [`benchmarks/README.md`](benchmarks/README.md)).
+- **Non-scalar witness ablation (Tables 4 & 13, 8,705 statements on Lean `v4.36.0`):** restricting LeanDiff to scalar witnesses cuts standalone candidate findings from **133 → 54** (−59.4%; exercise coverage **58 → 24 / 161**) on ProofNetVerif `test`, **195 → 157** (−19.5%) on FormalRx, and **292 → 256** (**277 → 249** excluding 15 DeepSeek environment/axiom items) on the external common set, totaling **+174** refutations (`459 → 633`, **0** reverse hits, **41** unchanged vacuities; [`benchmarks/v2.0_nonscalar_ablation.json`](benchmarks/v2.0_nonscalar_ablation.json)).
+- **Component-splitting vs. exact-residual ablation (Table 14, 683 pairs across 6 paired suites):** applying the same single-statement refuter under a uniform 120 s budget certifies **27** in-domain differences on whole target $T$, **89** after splitting aligned components, and **74** after exact residual reduction (**0 vs. 4** timeouts, **358.0 s vs. 479.5 s** wall-clock, and **−38.4%** median AST reduction across the 586 open pairs).
 
 ---
 

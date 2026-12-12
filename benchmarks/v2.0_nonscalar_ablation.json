@@ -1,0 +1,276 @@
+{
+  "description": "Paper Table 4 (§4.2), §5.1, and Table 13 (Appendix B): Controlled single-statement ablation restricting LeanDiff witness generation to the seven scalar types (Nat, Int, Rat, Real, Complex, Bool, Prop) under identical Lean/Mathlib v4.36.0, two search passes (including scalar equality substitution), direct tactics, vacuity checks, 22 workers, and 120s per-statement cap.",
+  "engine_tag": "v2.0",
+  "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
+  "mathlib_commit": "fc4f59e577feb1a4956671bc04ac18aaaf8cd842",
+  "ablation_driver_note": "Executed on an isolated checkout of frozen v2.0 (cbaed0c) with a minimal single-file toggle patch on LeanStatDiff/Counterexample.lean gated by LEANDIFF_SCALAR_ONLY=1 (not part of the v2.0 CLI). Default behavior with LEANDIFF_SCALAR_ONLY unset is identical to frozen v2.0.",
+  "patch_sha256": "831a81be51a5aacda59f4b682e14fdb96d64e6f9d8d2252ad41197b4216eb164",
+  "counterexample_blob_sha1": "f993e807c8ff7a5909fe58436fd77c6b9720cacf",
+  "allowed_scalar_types": [
+    "Nat",
+    "Int",
+    "Rat",
+    "Real",
+    "Complex",
+    "Bool",
+    "Prop"
+  ],
+  "run_config": {
+    "shards": 22,
+    "timeout_seconds": 120,
+    "env": {
+      "LEANDIFF_SCALAR_ONLY": "1",
+      "LEANDIFF_PASS2_SINGLE": "1"
+    }
+  },
+  "leakage_audit": {
+    "batch1_nonscalar_assignments": 0,
+    "batch2_nonscalar_assignments": 0,
+    "total_scalar_only_unique_refutations": 0
+  },
+  "table4_candidate_side_standalone": {
+    "note": "Both LeanDiff arms come from standalone single-statement runs on Lean v4.36.0; atp-checkers is the frozen Lean v4.30.0-rc2 baseline. On FormalRx, standalone and pair-pipeline full runs both flag 195 candidates but differ on two IDs (standalone flags 4288; pair pipeline flags 3332).",
+    "proofnetverif_test": {
+      "candidates": 1276,
+      "atp_checkers": 37,
+      "leandiff_scalar_only": 54,
+      "leandiff_full": 133,
+      "lost_overall": 79,
+      "lost_overall_pct": 59.4,
+      "missed_by_atp": {
+        "full": 106,
+        "scalar_only": 28,
+        "lost": 78,
+        "lost_pct": 73.6
+      },
+      "missed_by_atp_all_three_completed": {
+        "n": 1233,
+        "full": 106,
+        "scalar_only": 28,
+        "lost": 78,
+        "lost_pct": 73.6
+      },
+      "exercise_coverage": {
+        "total_exercises": 161,
+        "scalar_only_exercises": 24,
+        "full_exercises": 58,
+        "exercises_with_additional_findings": 39,
+        "newly_covered_exercises": 34
+      },
+      "either_side_standalone": {
+        "scalar_only": 59,
+        "full": 157,
+        "lost": 98,
+        "lost_pct": 62.4
+      }
+    },
+    "formalrx": {
+      "candidates": 1719,
+      "atp_checkers": 62,
+      "leandiff_scalar_only": 157,
+      "leandiff_full": 195,
+      "lost_overall": 38,
+      "lost_overall_pct": 19.5,
+      "missed_by_atp": {
+        "full": 138,
+        "scalar_only": 102,
+        "lost": 36,
+        "lost_pct": 26.1
+      },
+      "missed_by_atp_all_three_completed": {
+        "n": 1611,
+        "full": 137,
+        "scalar_only": 101,
+        "lost": 36,
+        "lost_pct": 26.3
+      },
+      "either_side_standalone": {
+        "scalar_only": 168,
+        "full": 215,
+        "lost": 47,
+        "lost_pct": 21.9
+      }
+    }
+  },
+  "section51_external_common_3769": {
+    "common_all_3769": {
+      "n": 3769,
+      "atp_checkers": 68,
+      "leandiff_scalar_only": 256,
+      "leandiff_full": 292,
+      "lost": 36,
+      "lost_pct": 12.3
+    },
+    "excluding_15_deepseek_env_and_axiom": {
+      "n": 3754,
+      "atp_checkers": 66,
+      "leandiff_scalar_only": 249,
+      "leandiff_full": 277,
+      "lost": 28,
+      "deepseek_remaining_3_ids": [
+        "dsprover_linear_algebra__p10_1",
+        "dsprover_linear_algebra__p10_2",
+        "dsprover_linear_algebra__p10_3"
+      ],
+      "deepseek_11_gain_breakdown": {
+        "missing_include_lean436": 6,
+        "global_axiom_in_header": 2,
+        "shared_column_full_rank_bug": 3
+      }
+    }
+  },
+  "table13_all_inputs_8705": {
+    "paired_benchmark_batch1": {
+      "input_sha256": "ca790a2302fab6d19ea37bb10d0ec605431321a46cc71d0afb3e5902b5315719",
+      "output_sha256_scalar_only": "de3173296e1db67e863d7ee9929ba145e31eee00b407a6d4c79b6f7a4babfab6",
+      "wall_sec_scalar_only": 3505,
+      "proofnetverif_test_unique": {
+        "inputs": 1437,
+        "both_completed": 1431,
+        "refuted_scalar_only": 52,
+        "refuted_full": 134,
+        "refuted_full_only": 82,
+        "vacuous_both_runs": 3
+      },
+      "formalrx_unique": {
+        "inputs": 3295,
+        "both_completed": 3283,
+        "refuted_scalar_only": 170,
+        "refuted_full": 225,
+        "refuted_full_only": 55,
+        "vacuous_both_runs": 18
+      },
+      "subtotal": {
+        "inputs": 4732,
+        "both_completed": 4714,
+        "refuted_scalar_only": 222,
+        "refuted_full": 359,
+        "refuted_full_only": 137,
+        "vacuous_both_runs": 21
+      }
+    },
+    "external_corpora_batch2": {
+      "wall_sec_scalar_only_total": 3093,
+      "by_corpus": [
+        {
+          "corpus": "lean_workbook_plus_sample1000_seed42",
+          "input_sha256": "adc1fd45427a6a5dceb375feea8d5128d67c3bc57252f5a09fded4a90dc1fbff",
+          "inputs": 1000,
+          "both_completed": 955,
+          "refuted_scalar_only": 158,
+          "refuted_full": 177,
+          "refuted_full_only": 19,
+          "refuted_scalar_only_unique": 0,
+          "vacuous_both_runs": 6,
+          "table8_common_n": 950,
+          "table8_common_combined_scalar_only": 164,
+          "table8_common_combined_full": 183,
+          "table8_common_combined_full_only": 19,
+          "wall_sec_scalar_only": 723,
+          "output_sha256_scalar_only": "7b917f89adb43a30202afb497f320d6b386ec187dc50e014193800cfe5acfc7a"
+        },
+        {
+          "corpus": "numinamath_lean_sample1000_seed42",
+          "input_sha256": "ff4864f8cf65ffa7efc8c5fc03a5a2a51223d2571bae02e12c896c43946c152f",
+          "inputs": 1000,
+          "both_completed": 975,
+          "refuted_scalar_only": 49,
+          "refuted_full": 54,
+          "refuted_full_only": 5,
+          "refuted_scalar_only_unique": 0,
+          "vacuous_both_runs": 10,
+          "table8_common_n": 933,
+          "table8_common_combined_scalar_only": 58,
+          "table8_common_combined_full": 62,
+          "table8_common_combined_full_only": 4,
+          "wall_sec_scalar_only": 839,
+          "output_sha256_scalar_only": "3cafc5d13902cfd37dd29d09126af5a70eb206ffd40e100ad84631642201daec"
+        },
+        {
+          "corpus": "deepseek_proverbench_single_325",
+          "input_sha256": "833546d6a4d1c6714603205de083e561f2e2e145827302a32c66a3b1ba4e213c",
+          "inputs": 325,
+          "both_completed": 302,
+          "refuted_scalar_only": 19,
+          "refuted_full": 30,
+          "refuted_full_only": 11,
+          "refuted_scalar_only_unique": 0,
+          "vacuous_both_runs": 1,
+          "table8_common_n": 301,
+          "table8_common_combined_scalar_only": 20,
+          "table8_common_combined_full": 31,
+          "table8_common_combined_full_only": 11,
+          "wall_sec_scalar_only": 186,
+          "output_sha256_scalar_only": "4793c8d63cf27f322a443f1d6dd0f68b0100110a4488a937ca71684e909abadf"
+        },
+        {
+          "corpus": "minif2f_v2s_single_488",
+          "input_sha256": "5a3a4023cee301a784308f1ff87725f81054359b8ad41f02cd20a6493cc3a4ce",
+          "inputs": 488,
+          "both_completed": 484,
+          "refuted_scalar_only": 7,
+          "refuted_full": 9,
+          "refuted_full_only": 2,
+          "refuted_scalar_only_unique": 0,
+          "vacuous_both_runs": 1,
+          "table8_common_n": 471,
+          "table8_common_combined_scalar_only": 8,
+          "table8_common_combined_full": 10,
+          "table8_common_combined_full_only": 2,
+          "wall_sec_scalar_only": 249,
+          "output_sha256_scalar_only": "3a1348ab1c1eace0cd20a58ac2f5b202e6cf7d069a3dfb800532c05fb723abe3"
+        },
+        {
+          "corpus": "minif2f_6306b5f_single_488",
+          "input_sha256": "3289a3c5696d04b714960b26994fe727010bda1b57ff1f6c8a4972bb34418888",
+          "inputs": 488,
+          "both_completed": 486,
+          "refuted_scalar_only": 4,
+          "refuted_full": 4,
+          "refuted_full_only": 0,
+          "refuted_scalar_only_unique": 0,
+          "vacuous_both_runs": 2,
+          "table8_common_n": 472,
+          "table8_common_combined_scalar_only": 6,
+          "table8_common_combined_full": 6,
+          "table8_common_combined_full_only": 0,
+          "wall_sec_scalar_only": 257,
+          "output_sha256_scalar_only": "a90543a06dfed0dd30fc098540fc96e9057907ff0c4e16993d38731fb93cd6c6"
+        },
+        {
+          "corpus": "putnambench_single_672",
+          "input_sha256": "e62381060e5d47e9726dea2e7f24f0d7cbb4e63ed5e6ad6d0c8c7c4bc500885d",
+          "inputs": 672,
+          "both_completed": 649,
+          "refuted_scalar_only": 0,
+          "refuted_full": 0,
+          "refuted_full_only": 0,
+          "refuted_scalar_only_unique": 0,
+          "vacuous_both_runs": 0,
+          "table8_common_n": 642,
+          "table8_common_combined_scalar_only": 0,
+          "table8_common_combined_full": 0,
+          "table8_common_combined_full_only": 0,
+          "wall_sec_scalar_only": 839,
+          "output_sha256_scalar_only": "64f6dde5b8fda24de2da9acb5134ac4e5ebfc23dd1928e99d91bce61e39c838c"
+        }
+      ],
+      "subtotal": {
+        "inputs": 3973,
+        "both_completed": 3851,
+        "refuted_scalar_only": 237,
+        "refuted_full": 274,
+        "refuted_full_only": 37,
+        "vacuous_both_runs": 20
+      }
+    },
+    "grand_total": {
+      "inputs": 8705,
+      "both_completed": 8565,
+      "refuted_scalar_only": 459,
+      "refuted_full": 633,
+      "refuted_full_only": 174,
+      "vacuous_both_runs": 41
+    }
+  }
+}

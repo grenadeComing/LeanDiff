@@ -1,5 +1,5 @@
 {
-  "description": "Paper Table 7: Single-statement external benchmark audit across six Lean 4 corpora (120s per-statement cap; LeanDiff v2.0 on Lean v4.36.0 vs. atp-checkers 3e7e99d0 on Lean v4.30.0-rc2, target-declaration proven counterexample or vacuity findings).",
+  "description": "Paper Table 8: Single-statement external benchmark audit across six Lean 4 corpora (120s per-statement cap; LeanDiff v2.0 on Lean v4.36.0 vs. atp-checkers 3e7e99d0 on Lean v4.30.0-rc2, target-declaration proven counterexample or vacuity findings).",
   "engine_tag": "v2.0",
   "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
   "table_7_rows": [

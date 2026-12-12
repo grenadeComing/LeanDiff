@@ -1,5 +1,5 @@
 {
-  "description": "Paper Table 8: Full 488-problem pairwise Diff audits on miniF2F (cross-fork yangky11/miniF2F-lean4 6306b5f vs. miniF2F-v2s 905eca84; snapshot 7a2d40b JSONL vs. 6306b5f Lean).",
+  "description": "Paper Table 9: Full 488-problem pairwise Diff audits on miniF2F (cross-fork yangky11/miniF2F-lean4 6306b5f vs. miniF2F-v2s 905eca84; snapshot 7a2d40b JSONL vs. 6306b5f Lean).",
   "engine_tag": "v2.0",
   "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
   "table_8a_common_3way_baselines": {
