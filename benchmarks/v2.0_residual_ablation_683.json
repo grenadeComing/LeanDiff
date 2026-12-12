@@ -52,6 +52,7 @@
       "open_all3_median_s": {
         "n_pairs": 566,
         "n_completed_all3": 562,
+        "note": "Medians across all 566 open pairs with the 4 splitting timeouts counted at the 120s cap (across the 562 pairs completed by all three arms: 3.99s / 7.28s / 5.68s).",
         "whole_T": 4.01,
         "split_unreduced": 7.29,
         "residual_R": 5.76
