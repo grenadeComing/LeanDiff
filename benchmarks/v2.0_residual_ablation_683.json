@@ -1,0 +1,228 @@
+{
+  "description": "Paper Table 12 & \u00a74.3: Three-arm component-refutation and exact-residual ablation on all 683 exact component residuals across six paired benchmarks (24 workers, uniform 120s per-pair arm cap starting after elaboration and alignment setup; residual timing includes constructing R and verifying R <-> T).",
+  "engine_tag": "v2.0",
+  "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
+  "ablation_driver_note": "Executed on top of frozen v2.0 (cbaed0c) using a separate three-arm ablation driver (exp-b, not part of the v2.0 CLI) to isolate whole target T, unreduced component splitting, and exact residual reduction under identical elaborated targets.",
+  "input_sha256": "c39a1eafd5299b306a695d33e5d1dc63d6f13d2e90d6e19469e7bbe52414f3cf",
+  "totals": {
+    "pairs": 683,
+    "whole_T": {
+      "neg_T": 30,
+      "in_domain": 27,
+      "in_domain_concrete_witness": 0,
+      "timeouts": 0
+    },
+    "split_unreduced": {
+      "neg_T": 116,
+      "in_domain": 89,
+      "in_domain_concrete_witness": 80,
+      "timeouts": 4
+    },
+    "residual_R": {
+      "neg_T": 97,
+      "in_domain": 74,
+      "in_domain_concrete_witness": 65,
+      "timeouts": 0
+    },
+    "overlap_in_domain": {
+      "joint": 73,
+      "split_only": 16,
+      "residual_only": 1,
+      "residual_only_ids": [
+        "frx_pair_formalrx_3577"
+      ],
+      "split_faster_on_joint": 67
+    },
+    "ast_reduction_vs_T": {
+      "all_683_median_pct": 45.4,
+      "open_under_residual_586_median_pct": 38.4,
+      "open_under_all_three_566_median_pct": 40.5
+    },
+    "timing_seconds": {
+      "wall_clock": {
+        "whole_T": 296.5,
+        "split_unreduced": 479.5,
+        "residual_R": 358.0
+      },
+      "cumulative_per_pair_elapsed": {
+        "whole_T": 4017,
+        "split_unreduced": 7318,
+        "residual_R": 5563
+      },
+      "open_all3_median_s": {
+        "n_pairs": 566,
+        "n_completed_all3": 562,
+        "whole_T": 4.01,
+        "split_unreduced": 7.29,
+        "residual_R": 5.76
+      }
+    }
+  },
+  "by_benchmark": [
+    {
+      "benchmark": "formalrx_1719",
+      "pairs": 454,
+      "whole_T": {
+        "neg_T": 22,
+        "in_domain": 19,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "split_unreduced": {
+        "neg_T": 82,
+        "in_domain": 56,
+        "in_domain_concrete_witness": 47,
+        "timeouts": 2
+      },
+      "residual_R": {
+        "neg_T": 78,
+        "in_domain": 55,
+        "in_domain_concrete_witness": 47,
+        "timeouts": 0
+      },
+      "median_ast_reduction_all_pct": 52.0,
+      "median_ast_reduction_open_pct": 46.1
+    },
+    {
+      "benchmark": "pnv_test",
+      "pairs": 115,
+      "whole_T": {
+        "neg_T": 3,
+        "in_domain": 3,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "split_unreduced": {
+        "neg_T": 21,
+        "in_domain": 21,
+        "in_domain_concrete_witness": 21,
+        "timeouts": 0
+      },
+      "residual_R": {
+        "neg_T": 9,
+        "in_domain": 9,
+        "in_domain_concrete_witness": 8,
+        "timeouts": 0
+      },
+      "median_ast_reduction_all_pct": 28.3,
+      "median_ast_reduction_open_pct": 24.7
+    },
+    {
+      "benchmark": "proofnet_verified",
+      "pairs": 54,
+      "whole_T": {
+        "neg_T": 1,
+        "in_domain": 1,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "split_unreduced": {
+        "neg_T": 6,
+        "in_domain": 5,
+        "in_domain_concrete_witness": 5,
+        "timeouts": 2
+      },
+      "residual_R": {
+        "neg_T": 4,
+        "in_domain": 4,
+        "in_domain_concrete_witness": 4,
+        "timeouts": 0
+      },
+      "median_ast_reduction_all_pct": 33.0,
+      "median_ast_reduction_open_pct": 32.3
+    },
+    {
+      "benchmark": "minif2f_cross_fork",
+      "pairs": 29,
+      "whole_T": {
+        "neg_T": 4,
+        "in_domain": 4,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "split_unreduced": {
+        "neg_T": 6,
+        "in_domain": 6,
+        "in_domain_concrete_witness": 6,
+        "timeouts": 0
+      },
+      "residual_R": {
+        "neg_T": 6,
+        "in_domain": 6,
+        "in_domain_concrete_witness": 6,
+        "timeouts": 0
+      },
+      "median_ast_reduction_all_pct": 50.9,
+      "median_ast_reduction_open_pct": 34.2
+    },
+    {
+      "benchmark": "semanteq_verif",
+      "pairs": 28,
+      "whole_T": {
+        "neg_T": 0,
+        "in_domain": 0,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "split_unreduced": {
+        "neg_T": 1,
+        "in_domain": 1,
+        "in_domain_concrete_witness": 1,
+        "timeouts": 0
+      },
+      "residual_R": {
+        "neg_T": 0,
+        "in_domain": 0,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "median_ast_reduction_all_pct": 15.7,
+      "median_ast_reduction_open_pct": 15.7
+    },
+    {
+      "benchmark": "minif2f_snapshot",
+      "pairs": 3,
+      "whole_T": {
+        "neg_T": 0,
+        "in_domain": 0,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "split_unreduced": {
+        "neg_T": 0,
+        "in_domain": 0,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "residual_R": {
+        "neg_T": 0,
+        "in_domain": 0,
+        "in_domain_concrete_witness": 0,
+        "timeouts": 0
+      },
+      "median_ast_reduction_all_pct": 46.0,
+      "median_ast_reduction_open_pct": 46.0
+    }
+  ],
+  "table_4_baseline_silent_open_exact_residuals": {
+    "note": "Subset of Table 4 baseline-silent pairs (BEq+ not certified equivalent, SemantEq Inconclusive) where LeanDiff completed with no whole-statement verdict and no strong evidence; counts strictly smaller unrefuted exact component residuals.",
+    "proofnetverif_test": {
+      "open_exact_smaller": 67,
+      "completed_unresolved": 595,
+      "pct": 11.3,
+      "baseline_silent_total": 809,
+      "unfinished_leandiff": 0
+    },
+    "formalrx": {
+      "open_exact_smaller": 240,
+      "completed_unresolved": 785,
+      "pct": 30.6,
+      "baseline_silent_total": 1113,
+      "unfinished_leandiff": {
+        "timeouts": 16,
+        "abnormal_exits": 2
+      },
+      "excluded_off_domain_refuted": 16
+    }
+  }
+}

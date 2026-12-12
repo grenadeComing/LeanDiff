@@ -1,0 +1,142 @@
+{
+  "description": "Paper Table 8: Full 488-problem pairwise Diff audits on miniF2F (cross-fork yangky11/miniF2F-lean4 6306b5f vs. miniF2F-v2s 905eca84; snapshot 7a2d40b JSONL vs. 6306b5f Lean).",
+  "engine_tag": "v2.0",
+  "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
+  "table_8a_common_3way_baselines": {
+    "6306b5f_vs_v2s_cross_fork": {
+      "n": 488,
+      "leandiff_ok": 484,
+      "beq_wt": 484,
+      "beq_ok": 436,
+      "beq_to_fail": 48,
+      "beq_eq": 304,
+      "semanteq_written": 488,
+      "semanteq_ok": 486,
+      "semanteq_compile_err": 2,
+      "semanteq_quarantined": 0,
+      "semanteq_verdicts": {
+        "LikelyTooStrong": 21,
+        "ExactMatch": 280,
+        "EquivalentRestricted": 9,
+        "Inconclusive": 135,
+        "LikelyTooWeak": 20,
+        "DefEq": 21,
+        "CandidateCompileError": 2
+      },
+      "common_3": 434,
+      "common_3_beq_eq": 302,
+      "common_3_sem_eq": 305,
+      "common_3_sem_one": 37,
+      "common_3_sem_inc": 92,
+      "common_3_both_undecided": 88,
+      "common_3_both_undecided_ld_strong": 9,
+      "common_3_both_undecided_ld_rv": 8,
+      "common_3_both_undecided_ld_one_diag": 1,
+      "common_3_both_undecided_ld_comp_other": 0,
+      "common_3_both_undecided_ld_eq": 3,
+      "common_3_both_undecided_ld_bt": 5,
+      "common_3_ld_equiv_strict": 309,
+      "common_3_ld_equiv_raw": 321
+    },
+    "7a2d40b_vs_6306b5f_snapshot": {
+      "n": 488,
+      "leandiff_ok": 474,
+      "beq_wt": 478,
+      "beq_ok": 471,
+      "beq_to_fail": 7,
+      "beq_eq": 452,
+      "semanteq_written": 488,
+      "semanteq_ok": 481,
+      "semanteq_compile_err": 7,
+      "semanteq_quarantined": 0,
+      "semanteq_verdicts": {
+        "ExactMatch": 455,
+        "Inconclusive": 20,
+        "LikelyTooWeak": 5,
+        "DefEq": 1,
+        "ReferenceCompileError": 7
+      },
+      "common_3": 464,
+      "common_3_beq_eq": 450,
+      "common_3_sem_eq": 452,
+      "common_3_sem_one": 1,
+      "common_3_sem_inc": 11,
+      "common_3_both_undecided": 11,
+      "common_3_both_undecided_ld_strong": 3,
+      "common_3_both_undecided_ld_rv": 3,
+      "common_3_both_undecided_ld_one_diag": 0,
+      "common_3_both_undecided_ld_comp_other": 0,
+      "common_3_both_undecided_ld_eq": 0,
+      "common_3_both_undecided_ld_bt": 0,
+      "common_3_ld_equiv_strict": 448,
+      "common_3_ld_equiv_raw": 448
+    }
+  },
+  "table_8b_leandiff_all_checked": {
+    "6306b5f_vs_v2s_cross_fork": {
+      "pairs_total": 488,
+      "pairs_checked": 484,
+      "refuted_or_vacuous": 14,
+      "premise_or_conclusion_difference": 14,
+      "of_which_both_versions_proved_true": 4,
+      "premise_or_conclusion_difference_ids": [
+        "minif2f_6306_vs_v2s_test_algebra_ineq_nto1onlt2m1on",
+        "minif2f_6306_vs_v2s_test_amc12a_2020_p10",
+        "minif2f_6306_vs_v2s_test_imo_1959_p1",
+        "minif2f_6306_vs_v2s_test_induction_1pxpownlt1pnx",
+        "minif2f_6306_vs_v2s_test_mathd_algebra_208",
+        "minif2f_6306_vs_v2s_test_mathd_algebra_440",
+        "minif2f_6306_vs_v2s_test_mathd_numbertheory_582",
+        "minif2f_6306_vs_v2s_valid_aime_1988_p3",
+        "minif2f_6306_vs_v2s_valid_imo_1978_p5",
+        "minif2f_6306_vs_v2s_valid_induction_divisibility_9div10tonm1",
+        "minif2f_6306_vs_v2s_valid_induction_sum2kp1npqsqm1",
+        "minif2f_6306_vs_v2s_valid_induction_sum_1oktkp1",
+        "minif2f_6306_vs_v2s_valid_mathd_algebra_245",
+        "minif2f_6306_vs_v2s_valid_mathd_algebra_327"
+      ],
+      "both_true_difference_ids": [
+        "minif2f_6306_vs_v2s_test_mathd_algebra_440",
+        "minif2f_6306_vs_v2s_test_mathd_numbertheory_582",
+        "minif2f_6306_vs_v2s_valid_mathd_algebra_245",
+        "minif2f_6306_vs_v2s_valid_mathd_algebra_327"
+      ],
+      "verdict_counts": {
+        "BOTH_FALSIFIED": 1,
+        "BOTH_TRUE": 27,
+        "EQUIVALENT": 326,
+        "IMPLIES_LEFT_ONLY": 13,
+        "IMPLIES_RIGHT_ONLY": 6,
+        "LEFT_FALSIFIED": 2,
+        "LEFT_TRUE_RIGHT_FALSE": 1,
+        "RIGHT_FALSIFIED": 7,
+        "RIGHT_TRUE_LEFT_FALSE": 1,
+        "UNKNOWN": 98,
+        "VACUOUS_BOTH": 1,
+        "VACUOUS_LEFT": 1
+      }
+    },
+    "7a2d40b_vs_6306b5f_snapshot": {
+      "pairs_total": 488,
+      "pairs_checked": 474,
+      "refuted_or_vacuous": 12,
+      "premise_or_conclusion_difference": 2,
+      "of_which_both_versions_proved_true": 0,
+      "premise_or_conclusion_difference_ids": [
+        "minif2f_pair_valid_induction_sum2kp1npqsqm1",
+        "minif2f_pair_valid_induction_sum_odd"
+      ],
+      "both_true_difference_ids": [],
+      "verdict_counts": {
+        "BOTH_FALSIFIED": 4,
+        "EQUIVALENT": 450,
+        "IMPLIES_RIGHT_ONLY": 2,
+        "LEFT_FALSIFIED": 3,
+        "RIGHT_TRUE_LEFT_FALSE": 1,
+        "UNKNOWN": 10,
+        "VACUOUS_BOTH": 2,
+        "VACUOUS_LEFT": 2
+      }
+    }
+  }
+}

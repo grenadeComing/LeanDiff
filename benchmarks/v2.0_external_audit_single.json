@@ -1,0 +1,632 @@
+{
+  "description": "Paper Table 7: Single-statement external benchmark audit across six Lean 4 corpora (120s per-statement cap; LeanDiff v2.0 on Lean v4.36.0 vs. atp-checkers 3e7e99d0 on Lean v4.30.0-rc2, target-declaration proven counterexample or vacuity findings).",
+  "engine_tag": "v2.0",
+  "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
+  "table_7_rows": [
+    {
+      "benchmark": "Lean Workbook Plus",
+      "input": 1000,
+      "both_checked": 950,
+      "atp_checkers": 34,
+      "leandiff": 183,
+      "leandiff_pct_both": 19.3
+    },
+    {
+      "benchmark": "DeepSeek-ProverBench",
+      "input": 325,
+      "both_checked": 301,
+      "atp_checkers": 4,
+      "leandiff": 31,
+      "leandiff_pct_both": 10.3
+    },
+    {
+      "benchmark": "NuminaMath-LEAN (autoformalizer)",
+      "input": 800,
+      "both_checked": 757,
+      "atp_checkers": 26,
+      "leandiff": 60,
+      "leandiff_pct_both": 7.9
+    },
+    {
+      "benchmark": "miniF2F-v2s (905eca84)",
+      "input": 488,
+      "both_checked": 471,
+      "atp_checkers": 3,
+      "leandiff": 10,
+      "leandiff_pct_both": 2.1
+    },
+    {
+      "benchmark": "miniF2F (6306b5f)",
+      "input": 488,
+      "both_checked": 472,
+      "atp_checkers": 0,
+      "leandiff": 6,
+      "leandiff_pct_both": 1.3
+    },
+    {
+      "benchmark": "NuminaMath-LEAN (human)",
+      "input": 200,
+      "both_checked": 176,
+      "atp_checkers": 1,
+      "leandiff": 2,
+      "leandiff_pct_both": 1.1
+    },
+    {
+      "benchmark": "PutnamBench (5fb50bbc, answers inlined)",
+      "input": 672,
+      "both_checked": 642,
+      "atp_checkers": 0,
+      "leandiff": 0,
+      "leandiff_pct_both": 0.0
+    }
+  ],
+  "totals": {
+    "input": 3973,
+    "both_checked": 3769,
+    "atp_checkers": 68,
+    "leandiff": 292,
+    "leandiff_pct_both": 7.7
+  },
+  "deepseek_proverbench_sensitivity_excl_15_context_items": {
+    "excluded_items": {
+      "missing_include_under_v436": 13,
+      "global_axiom_declarations": 2
+    },
+    "both_checked": 3754,
+    "leandiff": 277,
+    "atp_checkers": 66
+  },
+  "vacuous_statements_with_upstream_proofs": {
+    "total": 11,
+    "lean_workbook_plus_proved_subset": {
+      "vacuous": 3,
+      "checked_proved": 79
+    },
+    "numinamath_lean_autoformalizer_proved_subset": {
+      "vacuous": 8,
+      "checked_proved": 248
+    }
+  },
+  "minif2f_v2s_manual_audit_confirmation": {
+    "leandiff_flagged": 10,
+    "confirmed_in_independent_manual_audit": 10,
+    "audit_repo": "https://github.com/ibrahimmian36/minif2f-v2-audit"
+  },
+  "per_corpus_comparison": {
+    "numinamath_lean_sample1000_seed42": {
+      "n": 1000,
+      "checked_leandiff": 975,
+      "checked_atp": 940,
+      "checked_common": 933,
+      "atp_status_counts": {
+        "findings": 341,
+        "infra_error": 38,
+        "ok": 617,
+        "timeout": 2,
+        "compile_error": 2
+      },
+      "all_leandiff": {
+        "refuted": 54,
+        "vacuous": 10,
+        "combined": 64
+      },
+      "all_atp_target": {
+        "cex": 23,
+        "vacuous": 4,
+        "combined": 27,
+        "any_proven": 40
+      },
+      "atp_aux_cex_vac_filtered": [],
+      "common_refuted": {
+        "ld": 52,
+        "atp": 23,
+        "both": 18,
+        "ld_only": 34,
+        "atp_only": 5
+      },
+      "common_vacuous": {
+        "ld": 10,
+        "atp": 4,
+        "both": 3,
+        "ld_only": 7,
+        "atp_only": 1
+      },
+      "common_combined": {
+        "ld": 62,
+        "atp": 27,
+        "both": 21,
+        "ld_only": 41,
+        "atp_only": 6
+      },
+      "atp_proven_categories_target": {
+        "Integer Division Truncation": 16,
+        "Counterexample Found": 23,
+        "Modulo Edge Case": 4,
+        "Analytic Domain Totalization": 1,
+        "Truncated Nat Subtraction": 1,
+        "Vacuous Theorem": 4
+      },
+      "atp_proven_categories_all": {
+        "Integer Division Truncation": 16,
+        "Counterexample Found": 23,
+        "Modulo Edge Case": 4,
+        "Analytic Domain Totalization": 1,
+        "Truncated Nat Subtraction": 1,
+        "Vacuous Theorem": 4
+      },
+      "atp_only_refuted_ids": [
+        "numina_46b9f55e-3e11-543f-8a1f-2015f230799b",
+        "numina_7685f899-05b1-5c0c-b7a8-539056edcac6",
+        "numina_8429e3de-a06d-5a87-b347-e731f5381052",
+        "numina_b26168a2-d479-5928-bc50-3536b1b3a7f1",
+        "numina_f3b4fea6-57c4-525a-b46a-70e08611503b"
+      ],
+      "atp_only_vacuous_ids": [
+        "numina_a23ff040-a76a-54b6-a65f-d99e163aec51"
+      ],
+      "slices": {
+        "autoformalizer": {
+          "n": 800,
+          "ld_ok": 786,
+          "atp_ok": 763,
+          "common": 757,
+          "refuted": {
+            "ld": 51,
+            "atp": 22,
+            "both": 17,
+            "ld_only": 34,
+            "atp_only": 5
+          },
+          "vacuous": {
+            "ld": 9,
+            "atp": 4,
+            "both": 3,
+            "ld_only": 6,
+            "atp_only": 1
+          },
+          "combined": {
+            "ld": 60,
+            "atp": 26,
+            "both": 20,
+            "ld_only": 40,
+            "atp_only": 6
+          }
+        },
+        "autoformalizer_proof=True": {
+          "n": 249,
+          "ld_ok": 248,
+          "atp_ok": 239,
+          "common": 238,
+          "refuted": {
+            "ld": 0,
+            "atp": 0,
+            "both": 0,
+            "ld_only": 0,
+            "atp_only": 0
+          },
+          "vacuous": {
+            "ld": 8,
+            "atp": 3,
+            "both": 2,
+            "ld_only": 6,
+            "atp_only": 1
+          },
+          "combined": {
+            "ld": 8,
+            "atp": 3,
+            "both": 2,
+            "ld_only": 6,
+            "atp_only": 1
+          }
+        },
+        "autoformalizer_proof=False": {
+          "n": 551,
+          "ld_ok": 538,
+          "atp_ok": 524,
+          "common": 519,
+          "refuted": {
+            "ld": 51,
+            "atp": 22,
+            "both": 17,
+            "ld_only": 34,
+            "atp_only": 5
+          },
+          "vacuous": {
+            "ld": 1,
+            "atp": 1,
+            "both": 1,
+            "ld_only": 0,
+            "atp_only": 0
+          },
+          "combined": {
+            "ld": 52,
+            "atp": 23,
+            "both": 18,
+            "ld_only": 34,
+            "atp_only": 5
+          }
+        },
+        "human": {
+          "n": 200,
+          "ld_ok": 189,
+          "atp_ok": 177,
+          "common": 176,
+          "refuted": {
+            "ld": 1,
+            "atp": 1,
+            "both": 1,
+            "ld_only": 0,
+            "atp_only": 0
+          },
+          "vacuous": {
+            "ld": 1,
+            "atp": 0,
+            "both": 0,
+            "ld_only": 1,
+            "atp_only": 0
+          },
+          "combined": {
+            "ld": 2,
+            "atp": 1,
+            "both": 1,
+            "ld_only": 1,
+            "atp_only": 0
+          }
+        },
+        "human_proof=True": {
+          "n": 60,
+          "ld_ok": 58,
+          "atp_ok": 54,
+          "common": 53,
+          "refuted": {
+            "ld": 0,
+            "atp": 0,
+            "both": 0,
+            "ld_only": 0,
+            "atp_only": 0
+          },
+          "vacuous": {
+            "ld": 0,
+            "atp": 0,
+            "both": 0,
+            "ld_only": 0,
+            "atp_only": 0
+          },
+          "combined": {
+            "ld": 0,
+            "atp": 0,
+            "both": 0,
+            "ld_only": 0,
+            "atp_only": 0
+          }
+        },
+        "human_proof=False": {
+          "n": 140,
+          "ld_ok": 131,
+          "atp_ok": 123,
+          "common": 123,
+          "refuted": {
+            "ld": 1,
+            "atp": 1,
+            "both": 1,
+            "ld_only": 0,
+            "atp_only": 0
+          },
+          "vacuous": {
+            "ld": 1,
+            "atp": 0,
+            "both": 0,
+            "ld_only": 1,
+            "atp_only": 0
+          },
+          "combined": {
+            "ld": 2,
+            "atp": 1,
+            "both": 1,
+            "ld_only": 1,
+            "atp_only": 0
+          }
+        }
+      }
+    },
+    "lean_workbook_plus_sample1000_seed42": {
+      "n": 1000,
+      "checked_leandiff": 955,
+      "checked_atp": 985,
+      "checked_common": 950,
+      "atp_status_counts": {
+        "ok": 658,
+        "findings": 335,
+        "infra_error": 5,
+        "compile_error": 2
+      },
+      "all_leandiff": {
+        "refuted": 177,
+        "vacuous": 6,
+        "combined": 183
+      },
+      "all_atp_target": {
+        "cex": 37,
+        "vacuous": 1,
+        "combined": 38,
+        "any_proven": 73
+      },
+      "atp_aux_cex_vac_filtered": [],
+      "common_refuted": {
+        "ld": 177,
+        "atp": 33,
+        "both": 29,
+        "ld_only": 148,
+        "atp_only": 4
+      },
+      "common_vacuous": {
+        "ld": 6,
+        "atp": 1,
+        "both": 1,
+        "ld_only": 5,
+        "atp_only": 0
+      },
+      "common_combined": {
+        "ld": 183,
+        "atp": 34,
+        "both": 30,
+        "ld_only": 153,
+        "atp_only": 4
+      },
+      "atp_proven_categories_target": {
+        "Integer Division Truncation": 48,
+        "Counterexample Found": 37,
+        "Truncated Nat Subtraction": 1,
+        "Vacuous Theorem": 1
+      },
+      "atp_proven_categories_all": {
+        "Integer Division Truncation": 48,
+        "Counterexample Found": 37,
+        "Truncated Nat Subtraction": 1,
+        "Vacuous Theorem": 1
+      },
+      "atp_only_refuted_ids": [
+        "lean_workbook_plus_19536",
+        "lean_workbook_plus_37777",
+        "lean_workbook_plus_41145",
+        "lean_workbook_plus_74847"
+      ],
+      "atp_only_vacuous_ids": [],
+      "upstream_proved_slice": {
+        "n": 83,
+        "ld_ok": 79,
+        "atp_ok": 78,
+        "common": 77,
+        "refuted": {
+          "ld": 0,
+          "atp": 0,
+          "both": 0,
+          "ld_only": 0,
+          "atp_only": 0
+        },
+        "vacuous": {
+          "ld": 3,
+          "atp": 0,
+          "both": 0,
+          "ld_only": 3,
+          "atp_only": 0
+        }
+      }
+    },
+    "deepseek_proverbench_single_325": {
+      "n": 325,
+      "checked_leandiff": 302,
+      "checked_atp": 309,
+      "checked_common": 301,
+      "atp_status_counts": {
+        "ok": 145,
+        "findings": 178,
+        "infra_error": 2
+      },
+      "all_leandiff": {
+        "refuted": 30,
+        "vacuous": 1,
+        "combined": 31
+      },
+      "all_atp_target": {
+        "cex": 5,
+        "vacuous": 0,
+        "combined": 5,
+        "any_proven": 7
+      },
+      "atp_aux_cex_vac_filtered": [],
+      "common_refuted": {
+        "ld": 30,
+        "atp": 4,
+        "both": 4,
+        "ld_only": 26,
+        "atp_only": 0
+      },
+      "common_vacuous": {
+        "ld": 1,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 1,
+        "atp_only": 0
+      },
+      "common_combined": {
+        "ld": 31,
+        "atp": 4,
+        "both": 4,
+        "ld_only": 27,
+        "atp_only": 0
+      },
+      "atp_proven_categories_target": {
+        "Integer Division Truncation": 2,
+        "Counterexample Found": 5
+      },
+      "atp_proven_categories_all": {
+        "Unsound Axiom": 192,
+        "Integer Division Truncation": 4,
+        "Counterexample Found": 5
+      },
+      "atp_only_refuted_ids": [],
+      "atp_only_vacuous_ids": []
+    },
+    "minif2f_v2s_single_488": {
+      "n": 488,
+      "checked_leandiff": 484,
+      "checked_atp": 473,
+      "checked_common": 471,
+      "atp_status_counts": {
+        "ok": 365,
+        "findings": 110,
+        "infra_error": 11,
+        "timeout": 1,
+        "compile_error": 1
+      },
+      "all_leandiff": {
+        "refuted": 9,
+        "vacuous": 1,
+        "combined": 10
+      },
+      "all_atp_target": {
+        "cex": 3,
+        "vacuous": 0,
+        "combined": 3,
+        "any_proven": 7
+      },
+      "atp_aux_cex_vac_filtered": [],
+      "common_refuted": {
+        "ld": 9,
+        "atp": 3,
+        "both": 3,
+        "ld_only": 6,
+        "atp_only": 0
+      },
+      "common_vacuous": {
+        "ld": 1,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 1,
+        "atp_only": 0
+      },
+      "common_combined": {
+        "ld": 10,
+        "atp": 3,
+        "both": 3,
+        "ld_only": 7,
+        "atp_only": 0
+      },
+      "atp_proven_categories_target": {
+        "Integer Division Truncation": 5,
+        "Counterexample Found": 3
+      },
+      "atp_proven_categories_all": {
+        "Integer Division Truncation": 5,
+        "Counterexample Found": 3
+      },
+      "atp_only_refuted_ids": [],
+      "atp_only_vacuous_ids": []
+    },
+    "minif2f_6306b5f_single_488": {
+      "n": 488,
+      "checked_leandiff": 486,
+      "checked_atp": 474,
+      "checked_common": 472,
+      "atp_status_counts": {
+        "ok": 391,
+        "findings": 83,
+        "infra_error": 12,
+        "timeout": 1,
+        "compile_error": 1
+      },
+      "all_leandiff": {
+        "refuted": 4,
+        "vacuous": 2,
+        "combined": 6
+      },
+      "all_atp_target": {
+        "cex": 0,
+        "vacuous": 0,
+        "combined": 0,
+        "any_proven": 6
+      },
+      "atp_aux_cex_vac_filtered": [],
+      "common_refuted": {
+        "ld": 4,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 4,
+        "atp_only": 0
+      },
+      "common_vacuous": {
+        "ld": 2,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 2,
+        "atp_only": 0
+      },
+      "common_combined": {
+        "ld": 6,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 6,
+        "atp_only": 0
+      },
+      "atp_proven_categories_target": {
+        "Integer Division Truncation": 6
+      },
+      "atp_proven_categories_all": {
+        "Integer Division Truncation": 6
+      },
+      "atp_only_refuted_ids": [],
+      "atp_only_vacuous_ids": []
+    },
+    "putnambench_single_672": {
+      "n": 672,
+      "checked_leandiff": 649,
+      "checked_atp": 665,
+      "checked_common": 642,
+      "atp_status_counts": {
+        "ok": 384,
+        "findings": 281,
+        "timeout": 2,
+        "infra_error": 4,
+        "compile_error": 1
+      },
+      "all_leandiff": {
+        "refuted": 0,
+        "vacuous": 0,
+        "combined": 0
+      },
+      "all_atp_target": {
+        "cex": 0,
+        "vacuous": 0,
+        "combined": 0,
+        "any_proven": 0
+      },
+      "atp_aux_cex_vac_filtered": [],
+      "common_refuted": {
+        "ld": 0,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 0,
+        "atp_only": 0
+      },
+      "common_vacuous": {
+        "ld": 0,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 0,
+        "atp_only": 0
+      },
+      "common_combined": {
+        "ld": 0,
+        "atp": 0,
+        "both": 0,
+        "ld_only": 0,
+        "atp_only": 0
+      },
+      "atp_proven_categories_target": {},
+      "atp_proven_categories_all": {},
+      "atp_only_refuted_ids": [],
+      "atp_only_vacuous_ids": []
+    }
+  }
+}
