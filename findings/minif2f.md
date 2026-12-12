@@ -14,7 +14,7 @@ We track each item separately and attribute prior fixes, pending community PRs, 
 
 | Target repo | Item / group | Upstream status | Reference |
 | :--- | :--- | :--- | :--- |
-| `yangky11/miniF2F-lean4` | `aime_1988_p3` (`0 < x` → `1 < x`) | `ready_to_report` (still unfixed on `5746b7d6`; matches `miniF2F-v2s`) | [repro + proof of fix](repros/minif2f_aime_1988_p3.lean) |
+| `yangky11/miniF2F-lean4` | `aime_1988_p3` (`0 < x` → `1 < x`) | `reported` (2026-12-11; matches `miniF2F-v2s`) | [PR #35](https://github.com/yangky11/miniF2F-lean4/pull/35) · [repro + proof of fix](repros/minif2f_aime_1988_p3.lean) |
 | `yangky11/miniF2F-lean4` | `mathd_algebra_289` (`ℕ` subtraction vacuity → `ℤ`) | `known_in_external_audit` (still on `5746b7d6`; documented by Anchor, revised in `miniF2F-v2s`) | [`jonwashburn/anchor`](https://github.com/jonwashburn/anchor) |
 | `yangky11/miniF2F-lean4` | `algebra_ineq_nto1onlt2m1on`, `amc12a_2020_p10` (2) | `fixed_by_others_in_upstream_pr` (merged 2026-03-25) | [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33) (`5746b7d6`) |
 | `yangky11/miniF2F-lean4` | `mathd_algebra_208`, `mathd_algebra_275` (2) | `pending_external_pr` (opened 2026-12-05) | [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34) |
@@ -28,7 +28,7 @@ Audited at commit `6306b5f` (486 / 488 checked), with status checked against HEA
 
 | Problem ID (upstream file) | Verdict | LeanDiff evidence | Current HEAD (`5746b7d6`) status | Reference |
 | :--- | :--- | :--- | :--- | :--- |
-| [`aime_1988_p3`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Valid/aime_1988_p3.lean) | `FALSIFIED` | `x := (1 : ℝ)` | **Unfixed on HEAD** (`0 < x` admits `x = 1`, giving `0 = 27`; `miniF2F-v2s` uses `1 < x`) | [repro](repros/minif2f_aime_1988_p3.lean) |
+| [`aime_1988_p3`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Valid/aime_1988_p3.lean) | `FALSIFIED` | `x := (1 : ℝ)` | **PR opened (2026-12-11)** (`0 < x` admits `x = 1`, giving `0 = 27`; `miniF2F-v2s` uses `1 < x`) | [PR #35](https://github.com/yangky11/miniF2F-lean4/pull/35) · [repro](repros/minif2f_aime_1988_p3.lean) |
 | [`mathd_algebra_289`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_289.lean) | `VACUOUS` | `env_forward_saturate` | **Unfixed on HEAD** (`ℕ` truncated subtraction makes premises unsatisfiable; `miniF2F-v2s` uses `ℤ`) | [`jonwashburn/anchor`](https://github.com/jonwashburn/anchor) |
 | [`mathd_algebra_208`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_208.lean) | `FALSIFIED` | kernel-checked proof of `¬S` (closed proposition) | Pending external PR (`1/3 = 0` in `ℕ`) | [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34) |
 | [`mathd_algebra_275`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_275.lean) | `VACUOUS` | `norm_num` | Pending external PR (`1/4 = 0` in `ℕ`) | [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34) |
