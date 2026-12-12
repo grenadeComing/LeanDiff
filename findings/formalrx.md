@@ -11,7 +11,7 @@
 
 | Issue group | Affected entries | Upstream report | Status |
 | :--- | :--- | :--- | :--- |
-| Vacuous & over-broadened `corrected_statement` entries (19 total) | 3 vacuous + 16 falsified (listed below) | *(pending HF Discussion)* | `ready_to_report` |
+| Vacuous & over-broadened `corrected_statement` entries (19 total) | 3 vacuous + 16 falsified (listed below) | [HF Discussion #2](https://huggingface.co/datasets/LARK-Lab/FormalRx-Test/discussions/2) (2026-12-11) | `reported` |
 
 ---
 
