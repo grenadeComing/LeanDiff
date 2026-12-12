@@ -5,6 +5,17 @@ type: software
 version: "v2.0"
 license: Apache-2.0
 authors:
-  - name: "grenadeComing"
+  - family-names: "Zhang"
+    given-names: "Ke"
+    affiliation: "University of California, Riverside"
+  - family-names: "Lin"
+    given-names: "Pengzhen"
+    affiliation: "University of California, Riverside"
+  - family-names: "Raissi"
+    given-names: "Maziar"
+    affiliation: "University of California, Riverside"
+  - family-names: "Shi"
+    given-names: "Zhouxing"
+    affiliation: "University of California, Riverside"
 repository-code: "https://github.com/grenadeComing/LeanDiff"
 date-released: "2026-12-09"
