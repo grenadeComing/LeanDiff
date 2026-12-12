@@ -82,7 +82,7 @@ Per-benchmark tracking pages record what has been reported upstream, maintainer 
 | Benchmark | Tracker page | Records | Reported upstream | Confirmed / fixed |
 | :--- | :--- | ---: | :--- | :--- |
 | miniF2F (`yangky11` & `v2s`) | [`minif2f.md`](minif2f.md) | 30 (6 + 10 single; 14 cross-fork) | [PR #35](https://github.com/yangky11/miniF2F-lean4/pull/35) (`aime_1988_p3`, opened 2026-12-11) | 2 fixed in [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33); 2 pending in [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34); 10/10 `v2s` in [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) |
-| DeepSeek-ProverBench | [`deepseek_proverbench.md`](deepseek_proverbench.md) | 31 (16 affected + 15 env/axiom) | *(pending HF Discussion for `column_full_rank`)* | — |
+| DeepSeek-ProverBench | [`deepseek_proverbench.md`](deepseek_proverbench.md) | 31 (16 affected + 15 env/axiom) | [HF Discussion #3](https://huggingface.co/datasets/deepseek-ai/DeepSeek-ProverBench/discussions/3) (`column_full_rank` on `p10_{1,2,3}`, opened 2026-12-11) | — |
 
 ---
 
