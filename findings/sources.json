@@ -1,0 +1,89 @@
+{
+  "description": "Pinned upstream revisions and frozen input SHA-256 checksums for every corpus referenced by findings/catalog.jsonl.",
+  "engine_tag": "v2.0",
+  "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
+  "lean_toolchain": "leanprover/lean4:v4.36.0",
+  "sources": {
+    "lean_workbook_plus": {
+      "upstream_repo": "https://huggingface.co/datasets/internlm/Lean-Workbook",
+      "upstream_file": "lean_workbook.json (split: lean_workbook_plus)",
+      "upstream_raw_sha256": "577430f83caf094f1d9b99c9a3d18d92130fa21e74939d1b528b39c1927a7b0c",
+      "frozen_input_file": "lean_workbook_plus_sample1000_seed42.jsonl",
+      "frozen_input_sha256": "adc1fd45427a6a5dceb375feea8d5128d67c3bc57252f5a09fded4a90dc1fbff",
+      "selection": "Uniform random sample of 1,000 unique IDs (seed=42) from 82,893 lean_workbook_plus problems",
+      "external_audit_reference": {
+        "name": "prove2me-errors",
+        "url": "https://github.com/wamlat/prove2me-errors/blob/main/audit-data.json",
+        "frozen_audit_sha256": "764fcf13d00b595da522155e4200af33d639b8628aee783ebd2c8fbb5ceb0849"
+      }
+    },
+    "numinamath_lean": {
+      "upstream_repo": "https://huggingface.co/datasets/AI-MO/NuminaMath-LEAN",
+      "upstream_file": "data/train-00000-of-00001.parquet",
+      "upstream_raw_sha256": "cddeac3b98ad642b53e41b1751ceb7ab34ad22019d8e542b403de67ecf337bc9",
+      "frozen_input_file": "numinamath_lean_sample1000_seed42.jsonl",
+      "frozen_input_sha256": "ff4864f8cf65ffa7efc8c5fc03a5a2a51223d2571bae02e12c896c43946c152f",
+      "selection": "Uniform random sample of 1,000 unique UUIDs (seed=42; 800 autoformalizer, 200 human) from 104,081 deduplicated rows"
+    },
+    "deepseek_proverbench": {
+      "upstream_repo": "https://huggingface.co/datasets/deepseek-ai/DeepSeek-ProverBench",
+      "upstream_file": "DeepSeek-ProverBench (full 325 problems)",
+      "upstream_raw_sha256": "37974883580aa0f4ab053b3e4748170eb90c3bd439e9acdbece4fd896338e1f7",
+      "frozen_input_file": "deepseek_proverbench_single_325.jsonl",
+      "frozen_input_sha256": "833546d6a4d1c6714603205de083e561f2e2e145827302a32c66a3b1ba4e213c",
+      "selection": "Full published 325-statement benchmark"
+    },
+    "minif2f_v2s": {
+      "upstream_repo": "https://github.com/roozbeh-mohit/miniF2F_v2",
+      "upstream_commit": "905eca84f37cf38a49ec54f0f03e7bf99b510168",
+      "upstream_file": "datasets/miniF2F_v2s.jsonl",
+      "upstream_raw_sha256": "c22f9f7fbd72fda095c0284a891d97bd97b3e48ed413ac518de7fca49d5fcaa5",
+      "frozen_input_file": "minif2f_v2s_single_488.jsonl",
+      "frozen_input_sha256": "5a3a4023cee301a784308f1ff87725f81054359b8ad41f02cd20a6493cc3a4ce",
+      "selection": "Full 488-problem release",
+      "external_audit_reference": {
+        "name": "minif2f-v2-audit",
+        "url": "https://github.com/ibrahimmian36/minif2f-v2-audit"
+      }
+    },
+    "minif2f_6306b5f": {
+      "upstream_repo": "https://github.com/yangky11/miniF2F-lean4",
+      "upstream_commit": "6306b5f",
+      "upstream_file": "MiniF2F/{Valid,Test}/*.lean",
+      "upstream_raw_sha256": "abcb1164d121aa046baee8b3a35a7c09c3d1a09c8d57fcd39964d8cf1a1c584c",
+      "frozen_input_file": "minif2f_6306b5f_single_488.jsonl",
+      "frozen_input_sha256": "3289a3c5696d04b714960b26994fe727010bda1b57ff1f6c8a4972bb34418888",
+      "selection": "Full 488-problem release"
+    },
+    "putnambench": {
+      "upstream_repo": "https://github.com/trishullab/PutnamBench",
+      "upstream_commit": "5fb50bbcdc24954889e571005dee91c199384360",
+      "upstream_file": "lean4/src (346 commented answers inlined via rewrite_solutions.py)",
+      "upstream_raw_sha256": "3ab8b1d7ef6369dfa36884e5200e3fad7abf605a097340a8e2a4e496bdbbe603",
+      "frozen_input_file": "putnambench_single_672.jsonl",
+      "frozen_input_sha256": "e62381060e5d47e9726dea2e7f24f0d7cbb4e63ed5e6ad6d0c8c7c4bc500885d",
+      "selection": "Full 672-problem release (0 findings within 120s budget)"
+    },
+    "minif2f_6306b5f_vs_v2s": {
+      "left_source_id": "minif2f_6306b5f",
+      "right_source_id": "minif2f_v2s",
+      "frozen_input_file": "minif2f_6306b5f_vs_v2s_all_pairs_488.jsonl",
+      "frozen_input_sha256": "1ee098f4fb369f84e3a8c0dc8679b62066d2d498575c00b2c2baf1b5b5f2baf2",
+      "selection": "All 488 problem-aligned pairs across the two forks"
+    },
+    "proofnet_orig": {
+      "upstream_repo": "https://github.com/zhangir-azerbayev/ProofNet",
+      "upstream_alignment_repo": "https://github.com/marcusm117/ProofNet-Verified",
+      "upstream_alignment_commit": "57c4e00",
+      "frozen_input_sha256": "49b7130c82e5bc524f0ea18a58fbabf8b70e6504f26a2680ff7c011885998cb2",
+      "selection": "367 original ProofNet reference statements aligned in ProofNet-Verified"
+    },
+    "proofnet_sharp": {
+      "upstream_repo": "https://github.com/augustepoiroux/ProofNetSharp",
+      "upstream_alignment_repo": "https://github.com/marcusm117/ProofNet-Verified",
+      "upstream_alignment_commit": "57c4e00",
+      "frozen_input_sha256": "e846bba6873399d81e6dbd0d5f09c71afcc93be7aade3f3243aec203e7ea45fb",
+      "selection": "367 ProofNet# reference statements aligned in ProofNet-Verified"
+    }
+  }
+}

@@ -41,7 +41,7 @@ Every result stated above as proved, true, false, or differing is checked by the
 
 ## Quick Start
 
-> **Engine vs. benchmark summaries:** Check out tag [`v2.0`](https://github.com/grenadeComing/LeanDiff/releases/tag/v2.0) (`cbaed0c`) to reproduce the frozen Lean engine evaluated in the paper (79 Lean unit checks, 22 Python report tests; [release acceptance docs](docs/releases/v2.0/README.md)). Finalized paper benchmark summaries live in [`benchmarks/`](benchmarks/README.md) on `main`.
+> **Branch vs. release tag:** `main` carries the exact same Lean engine source tree (`LeanStatDiff/`) as tag [`v2.0`](https://github.com/grenadeComing/LeanDiff/releases/tag/v2.0) (`cbaed0c`, 79 Lean unit checks and 22 Python report tests; [release acceptance docs](docs/releases/v2.0/README.md)), plus the finalized paper summaries in [`benchmarks/`](benchmarks/README.md) and verified audit reproductions in [`findings/`](findings/README.md). Stay on `main` to run the examples and reproductions below; check out `git checkout --detach v2.0` only if you specifically want the frozen release tag without later documentation additions.
 
 ### Native Build (Lean `v4.36.0` + Mathlib Cache)
 
@@ -50,7 +50,6 @@ Install [`elan`](https://github.com/leanprover/elan) (`lean-toolchain` selects `
 ```bash
 git clone https://github.com/grenadeComing/LeanDiff.git
 cd LeanDiff
-git checkout --detach v2.0   # frozen engine; use `main` for finalized paper summaries in benchmarks/
 
 lake exe cache get
 lake build stat-diff stat-diff-test
@@ -144,7 +143,7 @@ Every result stated above as proved, true, false, or differing is checked by the
 
 ## Real-World Auditing Results
 
-All counts below are from the frozen `v2.0` engine (`cbaed0c`, Lean `v4.36.0`) and link directly to their machine-readable JSON summaries in [`benchmarks/`](benchmarks/README.md).
+All counts below are from the frozen `v2.0` engine (`cbaed0c`, Lean `v4.36.0`) and link directly to their machine-readable JSON summaries in [`benchmarks/`](benchmarks/README.md). Verified per-problem findings, minimal Lean reproductions (including Lean Workbook Plus `#26685` and DeepSeek-ProverBench `column_full_rank`), and cross-fork differences are collected in **[`findings/`](findings/README.md)**.
 
 ### 1. Screening Published Lean 4 Benchmarks (Paper §5.1, Table 7)
 
