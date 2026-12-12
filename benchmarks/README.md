@@ -17,9 +17,9 @@ This directory contains machine-readable JSON summaries for the finalized LeanDi
 | **Table 7** (§4.3) | FormalRx edit-location alignment on non-refuted pairs | [`v2.0_formalrx_location.json`](v2.0_formalrx_location.json) |
 | **Table 8** (§5.1) | Single-statement audit across six external Lean 4 corpora (3,973 statements; 3,769 jointly checked vs. `atp-checkers`) | [`v2.0_external_audit_single.json`](v2.0_external_audit_single.json) · [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json) |
 | **Table 9** (§5.2) | Full 488-problem pairwise miniF2F Diff audits (cross-fork `6306b5f` ↔ `miniF2F-v2s` and snapshot `7a2d40b` → `6306b5f`) | [`v2.0_minif2f_diff_audit.json`](v2.0_minif2f_diff_audit.json) |
-| **Table 12** (App. B) | Expert-audited revisions on ProofNet-Verified (348 compiled pairs) | [`v2.0_proofnet_verified.json`](v2.0_proofnet_verified.json) |
-| **Table 13** (App. B) | Full single-statement non-scalar witness ablation across all 8,705 inputs (4,732 paired + 3,973 external) | [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json) |
-| **Table 14** (§4.3, App. B) | Three-arm component-refutation and exact-residual ablation across all 683 exact component residuals from six paired suites | [`v2.0_residual_ablation_683.json`](v2.0_residual_ablation_683.json) |
+| **Table 13** (App. B.2) | Full single-statement non-scalar witness ablation across all 8,705 inputs (4,732 paired + 3,973 external) | [`v2.0_nonscalar_ablation.json`](v2.0_nonscalar_ablation.json) |
+| **Table 14** (App. B.3) | Expert-audited revisions on ProofNet-Verified (348 compiled pairs) | [`v2.0_proofnet_verified.json`](v2.0_proofnet_verified.json) |
+| **Table 15** (§4.3, App. B.4) | Three-arm component-refutation and exact-residual ablation across all 683 exact component residuals from six paired suites | [`v2.0_residual_ablation_683.json`](v2.0_residual_ablation_683.json) |
 | **§4.1–§4.2** | `SemantEq-Verif` (226 IMO/Putnam/Erdős pairs) and standalone single-statement / `atp-checkers` comparisons | [`v2.0_supplement_summary.json`](v2.0_supplement_summary.json) |
 
 ---
@@ -47,7 +47,7 @@ This directory contains machine-readable JSON summaries for the finalized LeanDi
   - FormalRx non-refuted pairs: **83 / 84 (98.8%)** `S₂ → S₁` candidate-broader-domain edits fall in a premise vs. **169 / 234 (72.2%)** without a component diagnosis; **44 / 49 (89.8%)** exact residual refutations fall on premise edits.
 - **Additional paired checks:**
   - **ProofNet / ProofNet# reference audit:** **32 / 32** refuted reference statements (24 ProofNet, 8 ProofNet# across 24 exercises) are marked false in the independent ProofNet-Verified audit.
-  - **ProofNet-Verified (Table 12, 348 compiled pairs):** **156 / 162** faithful pairs certified equivalent (0 false refutations or component differences), **23 / 100** false originals refuted, and **7 / 77** true-but-unfaithful pairs given a component-difference certificate.
+  - **ProofNet-Verified (Table 14, 348 compiled pairs):** **156 / 162** faithful pairs certified equivalent (0 false refutations or component differences), **23 / 100** false originals refuted, and **7 / 77** true-but-unfaithful pairs given a component-difference certificate.
   - **`SemantEq-Verif` (226 pairs):** Equivalence parity (**24** vs. **23** of 92 equivalent pairs), plus **8** candidate refutations and **11** undecided component differences on the 134 non-equivalent pairs.
 
 ---
@@ -68,7 +68,7 @@ Evaluated on an isolated checkout of frozen `v2.0` (`cbaed0c`, Lean/Mathlib `v4.
 
 ---
 
-## Component-Splitting vs. Exact-Residual Ablation (Table 14, 683 Pairs)
+## Component-Splitting vs. Exact-Residual Ablation (Table 15, 683 Pairs)
 
 Evaluated on top of the frozen `v2.0` engine (`cbaed0c`) using a separate three-arm ablation driver (`exp-b`, not part of the `v2.0` CLI) that isolates whole target $T = \bigvee_{\pi \in \Pi} C_\pi$, unreduced component splitting, and exact residual reduction on identical elaborated targets across all 683 pairs from the six paired suites that produced an exact component residual in the frozen runs (24 workers, uniform 120 s per-pair arm cap starting after elaboration and alignment setup; residual timing includes constructing $R$ and verifying $R \leftrightarrow T$):
 

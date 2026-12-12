@@ -1,5 +1,5 @@
 {
-  "description": "Paper Table 14 & \u00a74.3: Three-arm component-refutation and exact-residual ablation on all 683 exact component residuals across six paired benchmarks (24 workers, uniform 120s per-pair arm cap starting after elaboration and alignment setup; residual timing includes constructing R and verifying R <-> T).",
+  "description": "Paper Table 15 & \u00a74.3: Three-arm component-refutation and exact-residual ablation on all 683 exact component residuals across six paired benchmarks (24 workers, uniform 120s per-pair arm cap starting after elaboration and alignment setup; residual timing includes constructing R and verifying R <-> T).",
   "engine_tag": "v2.0",
   "engine_commit": "cbaed0c378f163473fc88435883554ef3b25a26a",
   "ablation_driver_note": "Executed on top of frozen v2.0 (cbaed0c) using a separate three-arm ablation driver (exp-b, not part of the v2.0 CLI) to isolate whole target T, unreduced component splitting, and exact residual reduction under identical elaborated targets.",
