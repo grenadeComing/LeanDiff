@@ -466,6 +466,7 @@ structure ResidualReduction where
   exactTargetCert      : Option KernelCert := none
   refuted              : Bool := false
   refuteStatus         : Option String := none  -- "REFUTED_IN_DOMAIN" | "REFUTED_OFF_DOMAIN"
+  refuteSource         : Option String := none  -- "residual_monolithic" | "residual_pre" | "residual_conc" | "raw_pre_fallback" | "raw_conc_fallback" | "residual_disj"
   refuteWitness        : Option String := none
   refuteAssignments    : Array BindingAssignment := #[]
   exactRefuteCert      : Option KernelCert := none
@@ -491,6 +492,7 @@ instance : ToJson ResidualReduction where
     ("exactTargetCert", toJson r.exactTargetCert),
     ("refuted", toJson r.refuted),
     ("refuteStatus", toJson r.refuteStatus),
+    ("refuteSource", toJson r.refuteSource),
     ("refuteWitness", toJson r.refuteWitness),
     ("refuteAssignments", toJson r.refuteAssignments),
     ("exactRefuteCert", toJson r.exactRefuteCert),

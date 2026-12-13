@@ -963,4 +963,111 @@ def runBatchEvalJsonl (baseEnv : Environment) (inPath outPath : String)
     IO.println s!"  Avg Latency           : {totalMs / newlyRun} ms / pair ({totalMs} ms total)"
   IO.println "================================================================================"
 
+/-- Run Experiment B (`direct`, `split`, `residual`, or `all`) over a JSONL pair file with fresh per-arm `Core.State`. -/
+def runExpBJsonl (baseEnv : Environment) (inPath outPath : String) (arm : String)
+    (limit? : Option Nat := none) (shardIdx : Nat := 0) (numShards : Nat := 1)
+    (resume : Bool := false) : IO Unit := do
+  let raw ← IO.FS.readFile inPath
+  let lines := (raw.splitOn "\n").toArray.filter (fun s => !s.trimAscii.toString.isEmpty)
+  let total := match limit? with | some n => min n lines.size | none => lines.size
+  let doneIds ← if resume then loadCompletedIds outPath else pure ({} : Std.HashSet String)
+  if !resume then
+    IO.FS.writeFile outPath ""
+  let armsToRun : Array String :=
+    if arm == "all" then #["direct", "split", "residual"] else #[arm]
+  let mut processed := 0
+  for i in [0:total] do
+    if i % max 1 numShards != shardIdx then continue
+    let line := lines[i]!
+    let row ← match parseBatchInputLine line i with
+      | .ok r => pure r
+      | .error err => throw <| IO.userError s!"Line {i + 1}: {err}"
+    if resume && doneIds.contains row.sampleId then
+      continue
+    processed := processed + 1
+    let tElab0 ← IO.monoMsNow
+    let outObj : Json ←
+      match ← elaboratePairTypes baseEnv row false with
+      | .error (.refEnvError errMsg _) =>
+        let tElab1 ← IO.monoMsNow
+        pure <| Json.mkObj [
+          ("sample_id", toJson row.sampleId),
+          ("problem_id", toJson row.problemId),
+          ("status", toJson "REF_ENV_SKIPPED"),
+          ("error", toJson errMsg),
+          ("elab_ms", toJson (tElab1 - tElab0))
+        ]
+      | .error (.predError errMsg _ _) =>
+        let tElab1 ← IO.monoMsNow
+        pure <| Json.mkObj [
+          ("sample_id", toJson row.sampleId),
+          ("problem_id", toJson row.problemId),
+          ("status", toJson "PRED_COMPILE_ERROR"),
+          ("error", toJson errMsg),
+          ("elab_ms", toJson (tElab1 - tElab0))
+        ]
+      | .ok (rowEnv, ty1, ty2, _, _, _) =>
+        let tElab1 ← IO.monoMsNow
+        let elabMs := tElab1 - tElab0
+        let mut armResults : Array ExpBArmResult := #[]
+        for a in armsToRun do
+          let coreCtx : Core.Context := {
+            fileName := s!"<{row.sampleId}:{a}>"
+            fileMap := FileMap.ofString ""
+            maxHeartbeats := 0
+          }
+          let coreState : Core.State := { env := rowEnv }
+          let diag ← IO.mkRef ({} : Pass2Diag)
+          let r ←
+            try
+              let act : TermElabM ExpBArmResult :=
+                withPass2Diagnostics diag (evalExpBContractArm ty1 ty2 a row.sampleId)
+              pure (← (act.run' {} {}).toIO coreCtx coreState).1
+            catch ex =>
+              pure { arm := a, status := "ERROR", error? := some (toString ex) }
+          armResults := armResults.push r
+        if arm == "all" then
+          pure <| Json.mkObj [
+            ("sample_id", toJson row.sampleId),
+            ("problem_id", toJson row.problemId),
+            ("status", toJson "OK"),
+            ("elab_ms", toJson elabMs),
+            ("direct", toJson armResults[0]!),
+            ("split", toJson armResults[1]!),
+            ("residual", toJson armResults[2]!)
+          ]
+        else
+          let r := armResults[0]!
+          pure <| Json.mkObj [
+            ("sample_id", toJson row.sampleId),
+            ("problem_id", toJson row.problemId),
+            ("status", toJson r.status),
+            ("elab_ms", toJson elabMs),
+            ("arm", toJson r.arm),
+            ("num_matchings", toJson r.numMatchings),
+            ("alignment_complete", toJson r.alignmentComplete),
+            ("raw_iff_ast_nodes", toJson r.rawIffAstNodes),
+            ("target_ast_nodes", toJson r.targetAstNodes),
+            ("residual_ast_nodes", toJson r.residualAstNodes?),
+            ("proved_neg_T", toJson r.provedNegT),
+            ("in_domain", toJson r.inDomain),
+            ("has_concrete_witness", toJson r.hasConcreteWitness),
+            ("refute_status", toJson r.refuteStatus?),
+            ("refute_source", toJson r.refuteSource?),
+            ("refute_witness", toJson r.refuteWitness?),
+            ("cert_kind", toJson r.certKind?),
+            ("cert_theorem", toJson r.certTheorem?),
+            ("target_stmt", toJson r.targetStmt?),
+            ("residual_stmt", toJson r.residualStmt?),
+            ("residual_ops", toJson r.residualOps),
+            ("branch_details", toJson r.branchDetails),
+            ("setup_ms", toJson r.setupMs),
+            ("arm_ms", toJson r.armMs),
+            ("error", toJson r.error?)
+          ]
+    let h ← IO.FS.Handle.mk outPath IO.FS.Mode.append
+    h.putStrLn outObj.compress
+    h.flush
+    IO.println s!"[{processed}] {row.sampleId} ({arm}) done"
+
 end LeanStatDiff
