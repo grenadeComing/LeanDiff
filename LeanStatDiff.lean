@@ -6,6 +6,7 @@ import LeanStatDiff.EnvIndex
 import LeanStatDiff.Decompose
 import LeanStatDiff.Prover
 import LeanStatDiff.Counterexample
+import LeanStatDiff.Reconstruct
 import LeanStatDiff.WellDefined
 import LeanStatDiff.Skeleton
 import LeanStatDiff.Contract

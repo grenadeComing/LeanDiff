@@ -414,6 +414,51 @@ def mkNegUniversalProof (binders : Array Expr) (pre conc : Expr) (hasHyps : Bool
     (fun _ => return none)
   return prfOpt.map fun p => (negProp, p)
 
+theorem ce_iff_disagree_ll (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((A ↔ B) ↔ (A ↔ C)) := by tauto
+theorem ce_iff_disagree_rr (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((B ↔ A) ↔ (C ↔ A)) := by tauto
+theorem ce_iff_disagree_lr (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((A ↔ B) ↔ (C ↔ A)) := by tauto
+theorem ce_iff_disagree_rl (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((B ↔ A) ↔ (A ↔ C)) := by tauto
+
+/-- Check whether ground-prover reflexivity/dsimp fix is enabled (defaults to on when P0 or P1 is enabled). -/
+def groundRflFixEnabled : IO Bool := do
+  match ← IO.getEnv "LEANDIFF_GROUND_RFL_FIX" with
+  | some "0" | some "false" => return false
+  | some "1" | some "true"  => return true
+  | _ =>
+    let p0 ← pass2EntryEnabled "LEANDIFF_DEF_RECONSTRUCT" true
+    let p1 ← pass2EntryEnabled "LEANDIFF_DOMAIN_RESEARCH" true
+    return p0 || p1
+
+/-- Fast kernel-verified reflexivity proof for `a = a`, `P ↔ P`, and universally quantified forms `∀ xs, a = a` / `∀ xs, P ↔ P`. -/
+def tryProveDirectReflExpr (goalType : Expr) : MetaM (Option Expr) := do
+  tryCatchRuntimeEx
+    (forallTelescope goalType fun xs body => do
+      let prfBody? : Option Expr ←
+        if body.isAppOfArity ``Eq 3 then
+          let lhs := body.getArg! 1
+          let rhs := body.getArg! 2
+          if ← safeDefEq lhs rhs then
+            pure (some (← mkEqRefl lhs))
+          else
+            pure none
+        else if body.isAppOfArity ``Iff 2 then
+          let lhs := body.getArg! 0
+          let rhs := body.getArg! 1
+          if ← safeDefEq lhs rhs then
+            pure (some (mkApp (mkConst ``Iff.refl) lhs))
+          else
+            pure none
+        else
+          pure none
+      match prfBody? with
+      | none => return none
+      | some pb =>
+        let prf ← mkLambdaFVars xs pb
+        if ← verifySubgoalProof goalType prf then
+          return some prf
+        return none)
+    (fun _ => return none)
+
 mutual
 /-- Proof-producing ground evaluator with recursive `And`/`Or` splitting and generic `unfoldDefinition?` refutation. -/
 partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
@@ -445,6 +490,40 @@ partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
       if (← l.get) && (← r.get) then flag.set true
     return none
 
+  let useRflFix ← groundRflFixEnabled
+  let useDefRec ← pass2EntryEnabled "LEANDIFF_DEF_RECONSTRUCT" true
+  let useDomRes ← pass2EntryEnabled "LEANDIFF_DOMAIN_RESEARCH" true
+
+  -- Fast-path direct reflexivity (`a = a`, `P ↔ P`, `∀ xs, f xs = f xs`, `∀ xs, P xs ↔ P xs`)
+  if useRflFix then
+    if let some prf ← tryProveDirectReflExpr goalType then
+      return some prf
+
+  -- General propositional cancellation for `¬ ((A ↔ B) ↔ (A ↔ C))` (and symmetries) without evaluating `A`
+  if useDefRec && goalType.isAppOfArity ``Not 1 then
+    let inner := goalType.getArg! 0
+    if inner.isAppOfArity ``Iff 2 then
+      let lhs := inner.getArg! 0
+      let rhs := inner.getArg! 1
+      if lhs.isAppOfArity ``Iff 2 && rhs.isAppOfArity ``Iff 2 then
+        let a1 := lhs.getArg! 0
+        let b1 := lhs.getArg! 1
+        let a2 := rhs.getArg! 0
+        let b2 := rhs.getArg! 1
+        let cases : Array (Expr × Expr × Expr × Expr × Name) := #[
+          (a1, a2, b1, b2, ``ce_iff_disagree_ll),
+          (b1, b2, a1, a2, ``ce_iff_disagree_rr),
+          (a1, b2, b1, a2, ``ce_iff_disagree_lr),
+          (b1, a2, a1, b2, ``ce_iff_disagree_rl)
+        ]
+        for (c1, c2, o1, o2, lemName) in cases do
+          if ← safeDefEq c1 c2 then
+            let subGoal := mkApp (mkConst ``Not) (mkApp2 (mkConst ``Iff) o1 o2)
+            if let some hSub ← tryProveGroundExpr subGoal depth disproved? then
+              let prf := mkApp4 (mkConst lemName) c1 o1 o2 hSub
+              if ← verifySubgoalProof goalType prf then
+                return some prf
+
   match ← tryKernelDecideExpr goalType with
   | some (true, prf) => return some prf
   | some (false, _) =>
@@ -452,23 +531,41 @@ partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
     return none
   | none => pure ()
 
-  if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); norm_num; done)) (15000 * 1000) then
-    return some prf
-  if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); simp; done)) (15000 * 1000) then
-    return some prf
+  if useRflFix then
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *) <;> (norm_num; done))) (15000 * 1000) then
+      return some prf
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *) <;> (simp; done))) (15000 * 1000) then
+      return some prf
+    if useDomRes then
+      let usedC := goalType.getUsedConstants
+      if usedC.contains ``Complex && usedC.contains ``HPow.hPow then
+        if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *) <;> (norm_num [Complex.zero_cpow]; done))) (15000 * 1000) then
+          return some prf
+  else
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); norm_num; done)) (15000 * 1000) then
+      return some prf
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); simp; done)) (15000 * 1000) then
+      return some prf
 
   let eqns ← collectDefEqnNames goalType
   if !eqns.isEmpty then
     let simpLemmas : Array (TSyntax `Lean.Parser.Tactic.simpLemma) ← eqns.mapM fun n => do
       let id := mkIdent n
       `(Lean.Parser.Tactic.simpLemma| $id:ident)
-    let unfoldTac : Syntax ← `(tactic| (try dsimp only at *); simp only [$simpLemmas,*] at *; first | rfl | (norm_num; done) | safe_omega | linarith | simp)
+    let unfoldTac : Syntax ←
+      if useRflFix then
+        `(tactic| (try dsimp only at *) <;> simp only [$simpLemmas,*] at * <;> (first | rfl | (norm_num; done) | safe_omega | linarith | simp))
+      else
+        `(tactic| (try dsimp only at *); simp only [$simpLemmas,*] at *; first | rfl | (norm_num; done) | safe_omega | linarith | simp)
     if let some prf ← tryProveWithTacticExpr goalType unfoldTac (20000 * 1000) then
       return some prf
 
-  if let some prf ← tryProveWithTacticExpr goalType
-      (← `(tactic| (try dsimp only at *); intros; first | rfl | (norm_num; done) | safe_omega | linarith | nlinarith | ring | group | tauto))
-      (20000 * 1000) then
+  let comboTac : Syntax ←
+    if useRflFix then
+      `(tactic| (try dsimp only at *) <;> intros <;> (first | rfl | (norm_num; done) | safe_omega | linarith | nlinarith | ring | group | tauto))
+    else
+      `(tactic| (try dsimp only at *); intros; first | rfl | (norm_num; done) | safe_omega | linarith | nlinarith | ring | group | tauto)
+  if let some prf ← tryProveWithTacticExpr goalType comboTac (20000 * 1000) then
     return some prf
 
   -- Generic negated-universal refutation via kernel-defeq `unfoldDefinition?` + bounded witness search
