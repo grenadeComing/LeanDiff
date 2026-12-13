@@ -632,6 +632,7 @@ private structure ExactBranchData where
   brEqv            : Expr  -- `rawBranch ↔ rBranch`
   ops              : Array RuleId
   refutePrf?       : Option Expr := none  -- `¬rawBranch` if refuted
+  pruneReason?     : Option String := none
   cand?            : Option AlignedCandidate := none
   hasPreComponent  : Bool := false
   hasConcComponent : Bool := false
@@ -709,6 +710,99 @@ private def verifyWitnessSatisfiesBindersPre (sharedBinders : Array Expr) (preCo
         return ← verifyInKernel preInst prf
       return false
 
+private def verifyWitnessSatisfiesBindersPreDetailed (sharedBinders : Array Expr) (preConj : Expr)
+    (wbVals : Array WitnessBinderVal) : TermElabM (Bool × String) := do
+  let res? ← safeTry do
+    let neededBinders ← collectNeededBinders sharedBinders #[preConj]
+    let mut neededSet : Std.HashSet FVarId := {}
+    for fv in neededBinders do
+      neededSet := neededSet.insert fv.fvarId!
+    if !neededBinders.isEmpty && wbVals.isEmpty then
+      return some (false, "no_assignment")
+    let mut usedWb := Array.replicate wbVals.size false
+    let mut substFrom : Array Expr := #[]
+    let mut substTo : Array Expr := #[]
+    for fv in sharedBinders do
+      if neededSet.contains fv.fvarId! then
+        let decl ← fv.fvarId!.getDecl
+        let expectedTy := decl.type.replaceFVars substFrom substTo
+        if decl.binderInfo == .instImplicit then
+          let mut matchedInst? : Option Expr := none
+          for j in [0:wbVals.size] do
+            if !usedWb[j]! && matchedInst?.isNone && wbVals[j]!.binderInfo == .instImplicit then
+              let wTy ← inferType wbVals[j]!.val
+              if ← safeDefEq wTy expectedTy then
+                usedWb := usedWb.set! j true
+                matchedInst? := some wbVals[j]!.val
+          match matchedInst? with
+          | some instVal =>
+            substFrom := substFrom.push fv
+            substTo := substTo.push instVal
+          | none =>
+            match ← withoutModifyingState (trySynthInstance expectedTy) with
+            | .some instVal =>
+              substFrom := substFrom.push fv
+              substTo := substTo.push instVal
+            | _ => return some (false, "incomplete_assignment")
+        else
+          let mut matchedVal? : Option Expr := none
+          for j in [0:wbVals.size] do
+            if !usedWb[j]! && matchedVal?.isNone && wbVals[j]!.binderInfo != .instImplicit &&
+               wbVals[j]!.userName == decl.userName then
+              let wTy ← inferType wbVals[j]!.val
+              if ← safeDefEq wTy expectedTy then
+                usedWb := usedWb.set! j true
+                matchedVal? := some wbVals[j]!.val
+          if matchedVal?.isNone then
+            for j in [0:wbVals.size] do
+              if !usedWb[j]! && matchedVal?.isNone && wbVals[j]!.binderInfo != .instImplicit &&
+                 wbVals[j]!.userName.eraseMacroScopes == decl.userName.eraseMacroScopes then
+                let wTy ← inferType wbVals[j]!.val
+                if ← safeDefEq wTy expectedTy then
+                  usedWb := usedWb.set! j true
+                  matchedVal? := some wbVals[j]!.val
+          match matchedVal? with
+          | some v =>
+            substFrom := substFrom.push fv
+            substTo := substTo.push v
+          | none => return some (false, "incomplete_assignment")
+    let preInst := preConj.replaceFVars substFrom substTo
+    if preInst.hasFVar || preInst.hasLooseBVars then
+      return some (false, "incomplete_assignment")
+    withLCtx {} {} do
+      if let some (prf, _) ← tryProveGoalExpr preInst .full then
+        if ← verifyInKernel preInst prf then
+          return some (true, "verified_shared")
+      let negPre := mkApp (Lean.mkConst ``Not) preInst
+      if let some (negPrf, _) ← tryProveGoalExpr negPre .full then
+        if ← verifyInKernel negPre negPrf then
+          return some (false, "proved_outside")
+      return some (false, "unproved")
+  return res?.getD (false, "unproved")
+
+private def verifyWitnessSatisfiesCandPreDetailed (cand : AlignedCandidate) (wbVals : Array WitnessBinderVal) :
+    TermElabM (Bool × String) := do
+  if cand.pre1.isConstOf ``True && cand.pre2.isConstOf ``True then
+    return (true, "verified_shared")
+  let preConj := mkAndExpr cand.pre1 cand.pre2
+  let (ok1, tag1) ← verifyWitnessSatisfiesBindersPreDetailed cand.sharedBinders preConj wbVals
+  if ok1 then
+    return (true, tag1)
+  let fallback? ← safeTry do
+    let closedPre ← mkForallFVars cand.sharedBinders preConj
+    if (collectLevelParams {} closedPre).params.isEmpty then
+      return none
+    let closedPre0 := groundLevelParamsToZero closedPre
+    if closedPre0 == closedPre then
+      return none
+    forallBoundedTelescope closedPre0 (some cand.sharedBinders.size) fun binders0 preConj0 => do
+      if binders0.size != cand.sharedBinders.size then
+        return none
+      return some (← verifyWitnessSatisfiesBindersPreDetailed binders0 preConj0 wbVals)
+  match fallback? with
+  | some (ok2, tag2) => if ok2 then return (true, tag2) else return (false, tag2)
+  | none => return (false, tag1)
+
 /-- Verify that concrete witness binder values `wbVals` make `cand.pre1 ∧ cand.pre2` kernel-provable (no re-search). -/
 private def verifyWitnessSatisfiesCandPre (cand : AlignedCandidate) (wbVals : Array WitnessBinderVal) :
     TermElabM Bool :=
@@ -774,15 +868,16 @@ private partial def assemblePrunedOr (items : Array ExactBranchData) (allSurvivo
     return (mkOrExpr head.rawBranch origTail, mkOrExpr head.rBranch simTail, total)
 
 private structure ExactBranchRefute where
-  rawBranch : Expr
-  prfNegRaw : Expr
-  usedSpec  : Bool
-  inDomain  : Bool
-  wLbl      : String
-  wAssigns  : Array BindingAssignment
-  wbVals    : Array WitnessBinderVal
-  source    : String
-  usedRawFb : Bool := false
+  rawBranch   : Expr
+  prfNegRaw   : Expr
+  usedSpec    : Bool
+  inDomain    : Bool
+  domainTag   : String
+  wLbl        : String
+  wAssigns    : Array BindingAssignment
+  wbVals      : Array WitnessBinderVal
+  source      : String
+  usedRawFb   : Bool := false
 
 /-- Lift `prfNegSub` (of type `¬rPre` or `¬rConc`) through `hSubEqv : rawSub ↔ rSub` to `¬(rawPre ∧ rawConc)`. -/
 private def liftReducedCompNegToRawBranch (rawBranch hSubEqv prfNegSub : Expr) (isLeft : Bool) (usedSpec : Bool) :
@@ -844,10 +939,12 @@ private def liftSingleSurvivorReducedRefutation (rExpr targetExpr exactPrf prfNe
 private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
     (enablePass2 : Bool) (enableRawFallback : Bool) : TermElabM (Option ExactBranchRefute) := do
   if let some prf := b.refutePrf? then
+    let prReason := b.pruneReason?.getD "pruned_in_domain"
+    let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
     return some {
       rawBranch := b.rawBranch, prfNegRaw := prf, usedSpec := false,
-      inDomain := true, wLbl := s!"m{idx}:pruned", wAssigns := #[], wbVals := #[],
-      source := "pruned_in_domain", usedRawFb := false
+      inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
+      source := prReason, usedRawFb := false
     }
 
   -- 1. Reduced premise component `rPre` (premise separation is always in-domain)
@@ -858,6 +955,7 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
         if let some prfNegRaw ← liftReducedCompNegToRawBranch b.rawBranch hPreEqv prfNegRPre true usedSpec then
           return some {
             rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := true,
+            domainTag := "premise_separation",
             wLbl, wAssigns, wbVals, source := "residual_pre", usedRawFb := false
           }
 
@@ -871,6 +969,7 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawPre true usedSpec then
             return some {
               rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := true,
+              domainTag := "premise_separation",
               wLbl, wAssigns, wbVals, source := "raw_pre_fallback", usedRawFb := true
             }
 
@@ -882,11 +981,12 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
       if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRConc) ←
           tryRefuteStatementWithSpecDetailed rConc (enablePass2 := enablePass2) then
         if let some prfNegRaw ← liftReducedCompNegToRawBranch b.rawBranch hConcEqv prfNegRConc false usedSpec then
-          let okDom ← match b.cand? with
-            | some c => verifyWitnessSatisfiesCandPre c wbVals
-            | none => pure false
+          let (okDom, domTag) ← match b.cand? with
+            | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
+            | none => pure (false, "unproved")
           let recRes : ExactBranchRefute := {
             rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := okDom,
+            domainTag := domTag,
             wLbl, wAssigns, wbVals, source := "residual_conc", usedRawFb := false
           }
           if okDom then
@@ -902,11 +1002,12 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
         if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawConc) ←
             tryRefuteStatementWithSpecDetailed rawConc (enablePass2 := enablePass2) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawConc false usedSpec then
-            let okDom ← match b.cand? with
-              | some c => verifyWitnessSatisfiesCandPre c wbVals
-              | none => pure false
+            let (okDom, domTag) ← match b.cand? with
+              | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
+              | none => pure (false, "unproved")
             let recRes : ExactBranchRefute := {
               rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := okDom,
+              domainTag := domTag,
               wLbl, wAssigns, wbVals, source := "raw_conc_fallback", usedRawFb := true
             }
             if okDom then
@@ -921,17 +1022,26 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
 private def certifyExactContractRefutationRecursive
     (cleanDatas : Array ExactBranchData) (rExpr targetExpr exactPrf : Expr)
     (enablePass2 : Bool) (enableRawFallback : Bool) :
-    TermElabM (Bool × Option String × Option String × Option String × Array BindingAssignment × Option KernelCert × Array String) := do
+    TermElabM (Bool × Option String × Option String × Option String × Option String × Array BindingAssignment × Bool × Option KernelCert × Array String) := do
   let survivors := cleanDatas.filter (·.refutePrf?.isNone)
   if survivors.isEmpty then
-    return (false, none, none, none, #[], none, #[])
+    return (false, none, none, none, none, #[], false, none, #[])
 
   -- Fast path: single surviving branch (most common: `rPre`, `rConc`, or `rPre ∧ rConc`).
   -- Reduced components lift directly through `exactPrf : rExpr ↔ targetExpr`; raw fallbacks lift via `cleanDatas`.
   if survivors.size == 1 then
+    let mut survIdx : Nat := 0
+    let mut prunedDetails : Array String := #[]
+    for idx in [0:cleanDatas.size] do
+      let bd := cleanDatas[idx]!
+      if bd.refutePrf?.isSome then
+        let prReason := bd.pruneReason?.getD "pruned_in_domain"
+        let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
+        prunedDetails := prunedDetails.push s!"m{idx}:{prReason}({dTag})"
+      else
+        survIdx := idx
     let b := survivors[0]!
-    let deadCount := cleanDatas.size - 1
-    let mut bestOff? : Option (String × String × Array BindingAssignment × KernelCert × Array String) := none
+    let mut bestOff? : Option (String × String × String × Array BindingAssignment × KernelCert × Array String) := none
 
     -- 1. Reduced premise `rPre` via `R ↔ T`
     if b.hasPreComponent then
@@ -942,8 +1052,9 @@ private def certifyExactContractRefutationRecursive
               b.hasPreComponent b.hasConcComponent true usedSpec then
             if let some srcs := extractPass2SourcesFromLabel wLbl then
               recordPass2CertVerified srcs
-            return (true, some "REFUTED_IN_DOMAIN", some "residual_pre", some wLbl, wAssigns, some kc,
-              #[s!"residual_pre:{wLbl}"])
+            let dets := prunedDetails.push s!"m{survIdx}:residual_pre(premise_separation):{wLbl}"
+            return (true, some "REFUTED_IN_DOMAIN", some "residual_pre", some "premise_separation",
+              some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
           else if (extractPass2SourcesFromLabel wLbl).isSome then
             recordPass2CertLiftFailure
 
@@ -959,22 +1070,25 @@ private def certifyExactContractRefutationRecursive
               for idx in [0:cleanDatas.size] do
                 let bd := cleanDatas[idx]!
                 if let some dp := bd.refutePrf? then
+                  let prReason := bd.pruneReason?.getD "pruned_in_domain"
+                  let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
                   allBr := allBr.push {
                     rawBranch := bd.rawBranch, prfNegRaw := dp, usedSpec := false,
-                    inDomain := true, wLbl := s!"m{idx}:pruned", wAssigns := #[], wbVals := #[],
-                    source := "pruned_in_domain", usedRawFb := false
+                    inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
+                    source := prReason, usedRawFb := false
                   }
                 else
                   allBr := allBr.push {
                     rawBranch := bd.rawBranch, prfNegRaw, usedSpec, inDomain := true,
+                    domainTag := "premise_separation",
                     wLbl, wAssigns, wbVals, source := "raw_pre_fallback", usedRawFb := true
                   }
               if let some kc ← assembleNegTargetConCert allBr targetExpr "residual_refuted_raw_fallback" then
                 if let some srcs := extractPass2SourcesFromLabel wLbl then
                   recordPass2CertVerified srcs
-                let _ := deadCount
-                return (true, some "REFUTED_IN_DOMAIN", some "raw_pre_fallback", some wLbl, wAssigns, some kc,
-                  #[s!"raw_pre_fallback:{wLbl}"])
+                let dets := prunedDetails.push s!"m{survIdx}:raw_pre_fallback(premise_separation):{wLbl}"
+                return (true, some "REFUTED_IN_DOMAIN", some "raw_pre_fallback", some "premise_separation",
+                  some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
 
     -- 3. Reduced conclusion `rConc` via `R ↔ T` (strict domain check!)
     if b.hasConcComponent then
@@ -983,16 +1097,17 @@ private def certifyExactContractRefutationRecursive
             tryRefuteStatementWithSpecDetailed rConc (enablePass2 := enablePass2) then
           if let some kc ← liftSingleSurvivorReducedRefutation rExpr targetExpr exactPrf prfNegRConc
               b.hasPreComponent b.hasConcComponent false usedSpec then
-            let okDom ← match b.cand? with
-              | some c => verifyWitnessSatisfiesCandPre c wbVals
-              | none => pure false
+            let (okDom, domTag) ← match b.cand? with
+              | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
+              | none => pure (false, "unproved")
             if let some srcs := extractPass2SourcesFromLabel wLbl then
               recordPass2CertVerified srcs
+            let dets := prunedDetails.push s!"m{survIdx}:residual_conc({domTag}):{wLbl}"
             if okDom then
-              return (true, some "REFUTED_IN_DOMAIN", some "residual_conc", some wLbl, wAssigns, some kc,
-                #[s!"residual_conc(in_domain):{wLbl}"])
+              return (true, some "REFUTED_IN_DOMAIN", some "residual_conc", some domTag,
+                some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
             else
-              bestOff? := some ("residual_conc", wLbl, wAssigns, kc, #[s!"residual_conc(off_domain):{wLbl}"])
+              bestOff? := some ("residual_conc", domTag, wLbl, wAssigns, kc, dets)
           else if (extractPass2SourcesFromLabel wLbl).isSome then
             recordPass2CertLiftFailure
 
@@ -1008,33 +1123,37 @@ private def certifyExactContractRefutationRecursive
               for idx in [0:cleanDatas.size] do
                 let bd := cleanDatas[idx]!
                 if let some dp := bd.refutePrf? then
+                  let prReason := bd.pruneReason?.getD "pruned_in_domain"
+                  let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
                   allBr := allBr.push {
                     rawBranch := bd.rawBranch, prfNegRaw := dp, usedSpec := false,
-                    inDomain := true, wLbl := s!"m{idx}:pruned", wAssigns := #[], wbVals := #[],
-                    source := "pruned_in_domain", usedRawFb := false
+                    inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
+                    source := prReason, usedRawFb := false
                   }
                 else
                   allBr := allBr.push {
                     rawBranch := bd.rawBranch, prfNegRaw, usedSpec, inDomain := false,
+                    domainTag := "unproved",
                     wLbl, wAssigns, wbVals, source := "raw_conc_fallback", usedRawFb := true
                   }
               if let some kc ← assembleNegTargetConCert allBr targetExpr "residual_refuted_raw_fallback" then
-                let okDom ← match b.cand? with
-                  | some c => verifyWitnessSatisfiesCandPre c wbVals
-                  | none => pure false
+                let (okDom, domTag) ← match b.cand? with
+                  | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
+                  | none => pure (false, "unproved")
                 if let some srcs := extractPass2SourcesFromLabel wLbl then
                   recordPass2CertVerified srcs
+                let dets := prunedDetails.push s!"m{survIdx}:raw_conc_fallback({domTag}):{wLbl}"
                 if okDom then
-                  return (true, some "REFUTED_IN_DOMAIN", some "raw_conc_fallback", some wLbl, wAssigns, some kc,
-                    #[s!"raw_conc_fallback(in_domain):{wLbl}"])
+                  return (true, some "REFUTED_IN_DOMAIN", some "raw_conc_fallback", some domTag,
+                    some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
                 else if bestOff?.isNone then
-                  bestOff? := some ("raw_conc_fallback", wLbl, wAssigns, kc, #[s!"raw_conc_fallback(off_domain):{wLbl}"])
+                  bestOff? := some ("raw_conc_fallback", domTag, wLbl, wAssigns, kc, dets)
 
     match bestOff? with
-    | some (src, wLbl, wAssigns, kc, details) =>
-      return (false, some "REFUTED_OFF_DOMAIN", some src, some wLbl, wAssigns, some kc, details)
+    | some (src, domTag, wLbl, wAssigns, kc, details) =>
+      return (false, some "REFUTED_OFF_DOMAIN", some src, some domTag, some wLbl, wAssigns, !wAssigns.isEmpty, some kc, details)
     | none =>
-      return (false, none, none, none, #[], none, #[])
+      return (false, none, none, none, none, #[], false, none, prunedDetails.push s!"m{survIdx}:open")
 
   -- Multi-survivor disjunction path: every branch must be refuted; in-domain iff EVERY branch is in-domain.
   let mut allRefutes : Array ExactBranchRefute := #[]
@@ -1045,30 +1164,31 @@ private def certifyExactContractRefutationRecursive
     match ← refuteContractBranchRecursive bd idx enablePass2 enableRawFallback with
     | some br =>
       allRefutes := allRefutes.push br
-      let domTag := if br.inDomain then "in_domain" else "off_domain"
-      details := details.push s!"m{idx}:{br.source}({domTag}):{br.wLbl}"
+      details := details.push s!"m{idx}:{br.source}({br.domainTag}):{br.wLbl}"
     | none =>
       details := details.push s!"m{idx}:open"
       allSolved := false
       break
 
   if !allSolved || allRefutes.size != cleanDatas.size then
-    return (false, none, none, none, #[], none, details)
+    return (false, none, none, none, none, #[], false, none, details)
 
   let usedAnyRawFb := allRefutes.any (·.usedRawFb)
   let certKind := if usedAnyRawFb then "residual_refuted_raw_fallback" else "residual_refuted_exact_target"
   let some kc ← assembleNegTargetConCert allRefutes targetExpr certKind
-    | return (false, none, none, none, #[], none, details)
+    | return (false, none, none, none, none, #[], false, none, details)
   let allInDomain := allRefutes.all (·.inDomain)
+  let allBrWitnessed := allRefutes.all fun br => !br.wAssigns.isEmpty || br.source.startsWith "pruned_"
   let mut allAssigns : Array BindingAssignment := #[]
   for br in allRefutes do
     allAssigns := allAssigns ++ br.wAssigns
     if let some srcs := extractPass2SourcesFromLabel br.wLbl then
       recordPass2CertVerified srcs
   let refStatus := if allInDomain then "REFUTED_IN_DOMAIN" else "REFUTED_OFF_DOMAIN"
+  let domSummary := if allInDomain then "multi_branch_verified" else "multi_branch_unverified"
   let refSource := if usedAnyRawFb then "residual_disj_raw_fallback" else "residual_disj"
   let refWit := String.intercalate " ; " details.toList
-  return (allInDomain, some refStatus, some refSource, some refWit, allAssigns, some kc, details)
+  return (allInDomain, some refStatus, some refSource, some domSummary, some refWit, allAssigns, allBrWitnessed, some kc, details)
 
 /-- Try symmetric refutation of `EXACT` `rExpr` (`⊢ ¬R`) and certify `⊢ ¬Target` via `exactPrf : R ↔ Target`. -/
 private def certifyExactRefutation (rExpr targetExpr exactPrf : Expr) (enablePass2 : Bool := false) :
@@ -1166,24 +1286,22 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
   let enablePass2Res ← pass2EntryEnabled "LEANDIFF_PASS2_RESIDUAL" true
   let enableRecRes ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RECURSIVE" true
   let enableRawFb ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RAW_FALLBACK" true
-  let (isRefuted, refStatus?, refSource?, refWit?, refAssigns, exactRefCert?) ←
+  let (isRefuted, refStatus?, refSource?, domCheck?, refWit?, refAssigns, allBrWit, exactRefCert?, refDetails) ←
     if targetKind == .contract && enableRecRes then
-      let (inDom, rStat?, rSrc?, rWit?, rAssigns, rCert?, _details) ←
-        certifyExactContractRefutationRecursive cleanDatas rExpr targetExpr exactPrf enablePass2Res enableRawFb
-      pure (inDom, rStat?, rSrc?, rWit?, rAssigns, rCert?)
+      certifyExactContractRefutationRecursive cleanDatas rExpr targetExpr exactPrf enablePass2Res enableRawFb
     else
       let (hasExactRef, rWit?, rAssigns, wbVals, rCert?) ←
         certifyExactRefutation rExpr targetExpr exactPrf enablePass2Res
       if hasExactRef && rCert?.isSome then
         if targetKind == .contract then
           if ← isContractRefutationInDomain cleanDatas wbVals then
-            pure (true, some "REFUTED_IN_DOMAIN", some "residual_monolithic", rWit?, rAssigns, rCert?)
+            pure (true, some "REFUTED_IN_DOMAIN", some "residual_monolithic", some "verified_shared", rWit?, rAssigns, !rAssigns.isEmpty, rCert?, #[s!"residual_monolithic:{rWit?.getD ""}"])
           else
-            pure (false, some "REFUTED_OFF_DOMAIN", some "residual_monolithic", rWit?, rAssigns, rCert?)
+            pure (false, some "REFUTED_OFF_DOMAIN", some "residual_monolithic", some "unproved", rWit?, rAssigns, !rAssigns.isEmpty, rCert?, #[s!"residual_monolithic(off_domain):{rWit?.getD ""}"])
         else
-          pure (true, some "REFUTED_IN_DOMAIN", some "residual_monolithic", rWit?, rAssigns, rCert?)
+          pure (true, some "REFUTED_IN_DOMAIN", some "residual_monolithic", some "verified_shared", rWit?, rAssigns, !rAssigns.isEmpty, rCert?, #[s!"residual_monolithic:{rWit?.getD ""}"])
       else
-        pure (false, none, none, none, #[], none)
+        pure (false, none, none, none, none, #[], false, none, #[])
   let beqPair? ← extractBeqTheoremPair? rExpr
   let rr : ResidualReduction := {
     status := .reduced
@@ -1199,6 +1317,9 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
     refuted := isRefuted
     refuteStatus := refStatus?
     refuteSource := refSource?
+    domainCheck := domCheck?
+    refuteDetails := refDetails
+    allBranchesWitnessed := allBrWit
     refuteWitness := refWit?
     refuteAssignments := refAssigns
     exactRefuteCert := exactRefCert?
@@ -1226,6 +1347,7 @@ private def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     let some rawToTarget ← buildBranchToRawIff s1Raw s2Raw h1Canon h2Canon cand rawBr | return none
 
     let mut refutePrf? : Option Expr := none
+    let mut pruneReason? : Option String := none
     if cands.size > 1 && cands.size <= 8 then
       -- Premise-component (`preIff`) refutation is explicitly exempt from `pre1 ∧ pre2` verification
       -- because any witness separating `Pre₁ ↔ Pre₂` falsifies `Pre₁ ∧ Pre₂`.
@@ -1235,6 +1357,7 @@ private def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
           mkLambdaFVars #[hBr] (mkApp negPre hL)
         if ← verifySubgoalProof (mkApp (Lean.mkConst ``Not) rawBr) prfNegBr then
           refutePrf? := some prfNegBr
+          pruneReason? := some "pruned_premise"
       if refutePrf?.isNone then
         -- Conclusion-component (`concIff`) pruning requires the existing witness to satisfy `cand.pre1 ∧ cand.pre2`.
         if let some (_, _, concWbVals, negConc) ← tryRefuteStatementCertDetailed concIff then
@@ -1244,6 +1367,7 @@ private def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
               mkLambdaFVars #[hBr] (mkApp negConc hR)
             if ← verifySubgoalProof (mkApp (Lean.mkConst ``Not) rawBr) prfNegBr then
               refutePrf? := some prfNegBr
+              pruneReason? := some "pruned_conclusion_in_domain"
 
     let (rPre, hPreEqv, opsPre) ← withBindersOnlyLCtx cand.sharedBinders
       (simplifyUniversallyQuantifiedIff cand.sharedBinders cand.pre1 cand.pre2)
@@ -1264,7 +1388,7 @@ private def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
         pure (mkAndExpr rPre rConc, hComb, (opsPre ++ opsConc).push .rAndCongr)
     branchDatas := branchDatas.push {
       rawBranch := rawBr, rawToTarget := rawToTarget, rBranch := rBr,
-      brEqv := brEqv, ops := opsBr, refutePrf? := refutePrf?,
+      brEqv := brEqv, ops := opsBr, refutePrf? := refutePrf?, pruneReason? := pruneReason?,
       cand? := some cand,
       hasPreComponent := !rPre.isConstOf ``True,
       hasConcComponent := !rConc.isConstOf ``True,
@@ -2218,8 +2342,10 @@ structure ExpBArmResult where
   provedNegT          : Bool := false
   inDomain            : Bool := false
   hasConcreteWitness  : Bool := false
+  allBranchesWitnessed: Bool := false
   refuteStatus?       : Option String := none
   refuteSource?       : Option String := none
+  domainCheck?        : Option String := none
   refuteWitness?      : Option String := none
   certKind?           : Option String := none
   certTheorem?        : Option String := none
@@ -2244,8 +2370,10 @@ instance : ToJson ExpBArmResult where
     ("proved_neg_T", toJson r.provedNegT),
     ("in_domain", toJson r.inDomain),
     ("has_concrete_witness", toJson r.hasConcreteWitness),
+    ("all_branches_witnessed", toJson r.allBranchesWitnessed),
     ("refute_status", toJson r.refuteStatus?),
     ("refute_source", toJson r.refuteSource?),
+    ("domain_check", toJson r.domainCheck?),
     ("refute_witness", toJson r.refuteWitness?),
     ("cert_kind", toJson r.certKind?),
     ("cert_theorem", toJson r.certTheorem?),
@@ -2466,14 +2594,17 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
             rawIffAstNodes := rawSz, targetAstNodes := targetSz,
             residualAstNodes? := rr.residualAstNodes,
             provedNegT, inDomain, hasConcreteWitness,
+            allBranchesWitnessed := rr.allBranchesWitnessed,
             refuteStatus? := rr.refuteStatus,
             refuteSource? := rr.refuteSource,
+            domainCheck? := rr.domainCheck,
             refuteWitness? := rr.refuteWitness,
             certKind? := rr.exactRefuteCert.map (·.certKind),
             certTheorem? := rr.exactRefuteCert.map (·.theoremType),
             targetStmt? := some targetPp,
             residualStmt? := rr.residualStmt,
             residualOps := rr.opsApplied,
+            branchDetails := rr.refuteDetails,
             setupMs, armMs := t1 - t0
           } : ExpBArmResult)
         | none =>

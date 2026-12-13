@@ -467,6 +467,9 @@ structure ResidualReduction where
   refuted              : Bool := false
   refuteStatus         : Option String := none  -- "REFUTED_IN_DOMAIN" | "REFUTED_OFF_DOMAIN"
   refuteSource         : Option String := none  -- "residual_monolithic" | "residual_pre" | "residual_conc" | "raw_pre_fallback" | "raw_conc_fallback" | "residual_disj"
+  domainCheck          : Option String := none  -- "premise_separation" | "verified_shared" | "proved_outside" | "incomplete_assignment" | "unproved" | "no_assignment" | "multi_branch_verified" | "multi_branch_unverified"
+  refuteDetails        : Array String := #[]
+  allBranchesWitnessed : Bool := false
   refuteWitness        : Option String := none
   refuteAssignments    : Array BindingAssignment := #[]
   exactRefuteCert      : Option KernelCert := none
@@ -493,6 +496,9 @@ instance : ToJson ResidualReduction where
     ("refuted", toJson r.refuted),
     ("refuteStatus", toJson r.refuteStatus),
     ("refuteSource", toJson r.refuteSource),
+    ("domainCheck", toJson r.domainCheck),
+    ("refuteDetails", toJson r.refuteDetails),
+    ("allBranchesWitnessed", toJson r.allBranchesWitnessed),
     ("refuteWitness", toJson r.refuteWitness),
     ("refuteAssignments", toJson r.refuteAssignments),
     ("exactRefuteCert", toJson r.exactRefuteCert),
