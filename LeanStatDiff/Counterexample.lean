@@ -21,6 +21,22 @@ structure WitnessCert where
   pass2Sources : Array String := #[]
   deriving Inhabited
 
+/-- Typed witness from a successful search. Only closed, rechecked terms may cross
+    an alignment boundary. Display strings never serve as evidence. -/
+structure WitnessPoint where
+  args : Array Expr
+  proof : Expr
+  deriving Inhabited
+
+abbrev PointSink := IO.Ref (Option WitnessPoint)
+
+def rememberPoint (out? : Option PointSink) (w : WitnessCert) : MetaM Unit := do
+  let some out := out? | return
+  let args ← w.args.mapM instantiateMVars
+  let proof ← instantiateMVars w.proofTerm
+  if (args.push proof).any fun e => e.hasMVar || e.hasLooseBVars || e.hasFVar then return
+  out.set (some ⟨args,proof⟩)
+
 /-- Each comparison owns its diagnostics, including when it shares an imported environment. -/
 initialize pass2DiagExt : EnvExtension (Option (IO.Ref Pass2Diag)) ← registerEnvExtension (pure none)
 
@@ -414,6 +430,51 @@ def mkNegUniversalProof (binders : Array Expr) (pre conc : Expr) (hasHyps : Bool
     (fun _ => return none)
   return prfOpt.map fun p => (negProp, p)
 
+theorem ce_iff_disagree_ll (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((A ↔ B) ↔ (A ↔ C)) := by tauto
+theorem ce_iff_disagree_rr (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((B ↔ A) ↔ (C ↔ A)) := by tauto
+theorem ce_iff_disagree_lr (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((A ↔ B) ↔ (C ↔ A)) := by tauto
+theorem ce_iff_disagree_rl (A B C : Prop) (h : ¬ (B ↔ C)) : ¬ ((B ↔ A) ↔ (A ↔ C)) := by tauto
+
+/-- Check whether ground-prover reflexivity/dsimp fix is enabled (defaults to on when P0 or P1 is enabled). -/
+def groundRflFixEnabled : IO Bool := do
+  match ← IO.getEnv "LEANDIFF_GROUND_RFL_FIX" with
+  | some "0" | some "false" => return false
+  | some "1" | some "true"  => return true
+  | _ =>
+    let p0 ← pass2EntryEnabled "LEANDIFF_DEF_RECONSTRUCT" true
+    let p1 ← pass2EntryEnabled "LEANDIFF_DOMAIN_RESEARCH" true
+    return p0 || p1
+
+/-- Fast kernel-verified reflexivity proof for `a = a`, `P ↔ P`, and universally quantified forms `∀ xs, a = a` / `∀ xs, P ↔ P`. -/
+def tryProveDirectReflExpr (goalType : Expr) : MetaM (Option Expr) := do
+  tryCatchRuntimeEx
+    (forallTelescope goalType fun xs body => do
+      let prfBody? : Option Expr ←
+        if body.isAppOfArity ``Eq 3 then
+          let lhs := body.getArg! 1
+          let rhs := body.getArg! 2
+          if ← safeDefEq lhs rhs then
+            pure (some (← mkEqRefl lhs))
+          else
+            pure none
+        else if body.isAppOfArity ``Iff 2 then
+          let lhs := body.getArg! 0
+          let rhs := body.getArg! 1
+          if ← safeDefEq lhs rhs then
+            pure (some (mkApp (mkConst ``Iff.refl) lhs))
+          else
+            pure none
+        else
+          pure none
+      match prfBody? with
+      | none => return none
+      | some pb =>
+        let prf ← mkLambdaFVars xs pb
+        if ← verifySubgoalProof goalType prf then
+          return some prf
+        return none)
+    (fun _ => return none)
+
 mutual
 /-- Proof-producing ground evaluator with recursive `And`/`Or` splitting and generic `unfoldDefinition?` refutation. -/
 partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
@@ -445,6 +506,40 @@ partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
       if (← l.get) && (← r.get) then flag.set true
     return none
 
+  let useRflFix ← groundRflFixEnabled
+  let useDefRec ← pass2EntryEnabled "LEANDIFF_DEF_RECONSTRUCT" true
+  let useDomRes ← pass2EntryEnabled "LEANDIFF_DOMAIN_RESEARCH" true
+
+  -- Fast-path direct reflexivity (`a = a`, `P ↔ P`, `∀ xs, f xs = f xs`, `∀ xs, P xs ↔ P xs`)
+  if useRflFix then
+    if let some prf ← tryProveDirectReflExpr goalType then
+      return some prf
+
+  -- General propositional cancellation for `¬ ((A ↔ B) ↔ (A ↔ C))` (and symmetries) without evaluating `A`
+  if useDefRec && goalType.isAppOfArity ``Not 1 then
+    let inner := goalType.getArg! 0
+    if inner.isAppOfArity ``Iff 2 then
+      let lhs := inner.getArg! 0
+      let rhs := inner.getArg! 1
+      if lhs.isAppOfArity ``Iff 2 && rhs.isAppOfArity ``Iff 2 then
+        let a1 := lhs.getArg! 0
+        let b1 := lhs.getArg! 1
+        let a2 := rhs.getArg! 0
+        let b2 := rhs.getArg! 1
+        let cases : Array (Expr × Expr × Expr × Expr × Name) := #[
+          (a1, a2, b1, b2, ``ce_iff_disagree_ll),
+          (b1, b2, a1, a2, ``ce_iff_disagree_rr),
+          (a1, b2, b1, a2, ``ce_iff_disagree_lr),
+          (b1, a2, a1, b2, ``ce_iff_disagree_rl)
+        ]
+        for (c1, c2, o1, o2, lemName) in cases do
+          if ← safeDefEq c1 c2 then
+            let subGoal := mkApp (mkConst ``Not) (mkApp2 (mkConst ``Iff) o1 o2)
+            if let some hSub ← tryProveGroundExpr subGoal depth disproved? then
+              let prf := mkApp4 (mkConst lemName) c1 o1 o2 hSub
+              if ← verifySubgoalProof goalType prf then
+                return some prf
+
   match ← tryKernelDecideExpr goalType with
   | some (true, prf) => return some prf
   | some (false, _) =>
@@ -452,23 +547,41 @@ partial def tryProveGroundExpr (goalType : Expr) (depth : Nat := 0)
     return none
   | none => pure ()
 
-  if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); norm_num; done)) (15000 * 1000) then
-    return some prf
-  if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); simp; done)) (15000 * 1000) then
-    return some prf
+  if useRflFix then
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *) <;> (norm_num; done))) (15000 * 1000) then
+      return some prf
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *) <;> (simp; done))) (15000 * 1000) then
+      return some prf
+    if useDomRes then
+      let usedC := goalType.getUsedConstants
+      if usedC.contains ``Complex && usedC.contains ``HPow.hPow then
+        if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *) <;> (norm_num [Complex.zero_cpow]; done))) (15000 * 1000) then
+          return some prf
+  else
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); norm_num; done)) (15000 * 1000) then
+      return some prf
+    if let some prf ← tryProveWithTacticExpr goalType (← `(tactic| (try dsimp only at *); simp; done)) (15000 * 1000) then
+      return some prf
 
   let eqns ← collectDefEqnNames goalType
   if !eqns.isEmpty then
     let simpLemmas : Array (TSyntax `Lean.Parser.Tactic.simpLemma) ← eqns.mapM fun n => do
       let id := mkIdent n
       `(Lean.Parser.Tactic.simpLemma| $id:ident)
-    let unfoldTac : Syntax ← `(tactic| (try dsimp only at *); simp only [$simpLemmas,*] at *; first | rfl | (norm_num; done) | safe_omega | linarith | simp)
+    let unfoldTac : Syntax ←
+      if useRflFix then
+        `(tactic| (try dsimp only at *) <;> simp only [$simpLemmas,*] at * <;> (first | rfl | (norm_num; done) | safe_omega | linarith | simp))
+      else
+        `(tactic| (try dsimp only at *); simp only [$simpLemmas,*] at *; first | rfl | (norm_num; done) | safe_omega | linarith | simp)
     if let some prf ← tryProveWithTacticExpr goalType unfoldTac (20000 * 1000) then
       return some prf
 
-  if let some prf ← tryProveWithTacticExpr goalType
-      (← `(tactic| (try dsimp only at *); intros; first | rfl | (norm_num; done) | safe_omega | linarith | nlinarith | ring | group | tauto))
-      (20000 * 1000) then
+  let comboTac : Syntax ←
+    if useRflFix then
+      `(tactic| (try dsimp only at *) <;> intros <;> (first | rfl | (norm_num; done) | safe_omega | linarith | nlinarith | ring | group | tauto))
+    else
+      `(tactic| (try dsimp only at *); intros; first | rfl | (norm_num; done) | safe_omega | linarith | nlinarith | ring | group | tauto)
+  if let some prf ← tryProveWithTacticExpr goalType comboTac (20000 * 1000) then
     return some prf
 
   -- Generic negated-universal refutation via kernel-defeq `unfoldDefinition?` + bounded witness search
@@ -1102,7 +1215,7 @@ private def liftWitnessToNegStmt (s : Expr) (v : DecomposedView) (w : WitnessCer
   return liftedOpt
 
 /-- Try to refute closed universal statement `s` and return `(label, assignments, binderValues, proofTerm : ¬s)` verified in Lean's kernel. -/
-def tryRefuteStatementCertDetailed (s : Expr) :
+def tryRefuteStatementCertDetailed (s : Expr) (point? : Option PointSink := none) :
     TermElabM (Option (String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
   let witnessOpt ← forallTelescope s fun fvars body => do
     let v ← buildDecomposedView fvars body
@@ -1114,7 +1227,9 @@ def tryRefuteStatementCertDetailed (s : Expr) :
       else
         mkApp2 (mkConst ``And) v.preExpr (mkApp (mkConst ``Not) v.concExpr)
     let some w ← findSatisfyingWitnessCert v.bindersInOrder negAtX 0 | return none
-    liftWitnessToNegStmt s v w
+    let result ← liftWitnessToNegStmt s v w
+    if result.isSome then rememberPoint point? w
+    return result
   if witnessOpt.isSome then
     return witnessOpt
   let negS := mkApp (mkConst ``Not) s
@@ -1124,7 +1239,7 @@ def tryRefuteStatementCertDetailed (s : Expr) :
   return none
 
 /-- Pass-2 witness-only closed statement refutation (invoked strictly after complete frozen refutation fails). -/
-def tryRefuteStatementPass2CertDetailed (s : Expr) :
+def tryRefuteStatementPass2CertDetailed (s : Expr) (point? : Option PointSink := none) :
     TermElabM (Option (String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
   forallTelescope s fun fvars body => do
     let v ← buildDecomposedView fvars body
@@ -1137,22 +1252,22 @@ def tryRefuteStatementPass2CertDetailed (s : Expr) :
         mkApp2 (mkConst ``And) v.preExpr (mkApp (mkConst ``Not) v.concExpr)
     let some w ← findSatisfyingWitnessPass2Cert v.bindersInOrder negAtX 0 | return none
     match ← liftWitnessToNegStmt s v w with
-    | some hit => return some hit
+    | some hit => rememberPoint point? w; return some hit
     | none =>
       recordPass2CertLiftFailure
       return none
 
 /-- Pass-2 closed statement refutation with `Level.zero` specialization retry (invoked strictly after frozen flow fails). -/
-def tryRefuteStatementPass2WithSpecDetailed (s : Expr) :
+def tryRefuteStatementPass2WithSpecDetailed (s : Expr) (point? : Option PointSink := none) :
     TermElabM (Option (Expr × Bool × String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s then
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s point? then
     return some (s, false, lbl, assigns, wbVals, prf)
   if (collectLevelParams {} s).params.isEmpty then
     return none
   let s0 := groundLevelParamsToZero s
   if s0 == s then
     return none
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s0 then
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s0 point? then
     return some (s0, true, lbl, assigns, wbVals, prf)
   return none
 
@@ -1172,17 +1287,18 @@ universe-polymorphic `s`, specializes universe parameters via `groundLevelParams
 returning `(sEff, usedSpec, label, assignments, binderValues, proofTerm : ¬sEff)`.
 Only when `enablePass2 = true` and the entire frozen flow fails does it launch Pass-2 (original level, then `Level.zero`).
 -/
-def tryRefuteStatementWithSpecDetailed (s : Expr) (enablePass2 : Bool := false) :
+def tryRefuteStatementWithSpecDetailed (s : Expr) (enablePass2 : Bool := false)
+    (point? : Option PointSink := none) :
     TermElabM (Option (Expr × Bool × String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s then
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s point? then
     return some (s, false, lbl, assigns, wbVals, prf)
   let hasLvlParams := !(collectLevelParams {} s).params.isEmpty
   let s0 := if hasLvlParams then groundLevelParamsToZero s else s
   if hasLvlParams && s0 != s then
-    if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s0 then
+    if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s0 point? then
       return some (s0, true, lbl, assigns, wbVals, prf)
   if !enablePass2 then
     return none
-  tryRefuteStatementPass2WithSpecDetailed s
+  tryRefuteStatementPass2WithSpecDetailed s point?
 
 end LeanStatDiff

@@ -46,6 +46,8 @@ structure BatchEvalRecord where
   hasResidualSuffCert : Bool := false
   hasResidualExactCert : Bool := false
   residualOps : Array String := #[]
+  residualNegative : NegativeTrace := {}
+  residualExactProved : Bool := false
   residualRefuted : Bool := false
   residualRefuteStatus : Option String := none
   hasResidualRefuteCert : Bool := false
@@ -120,6 +122,8 @@ instance : ToJson BatchEvalRecord where
     ("has_residual_suff_cert", toJson r.hasResidualSuffCert),
     ("has_residual_exact_cert", toJson r.hasResidualExactCert),
     ("residual_ops", toJson r.residualOps),
+    ("residual_negative", toJson r.residualNegative),
+    ("residual_exact_proved", toJson r.residualExactProved),
     ("residual_refuted", toJson r.residualRefuted),
     ("residual_refute_status", toJson r.residualRefuteStatus),
     ("has_residual_refute_cert", toJson r.hasResidualRefuteCert),
@@ -607,9 +611,7 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
     try
       let act : TermElabM (DiffResult × Option (Expr × Expr) × Option Bool × Option String × Option Bool × Option String) := do
         let (res, rPair?) ← compareExprsWithResidualProof ty1 ty2 none none (some diag)
-        let isOpen :=
-          res.verdict == Verdict.unknown || res.verdict == Verdict.impliesLeftOnly || res.verdict == Verdict.impliesRightOnly
-        if evalDownstream && isOpen then
+        if evalDownstream && res.verdict.isResidualOpen then
           let ty1G ← generalizeUniverseMVars ty1
           let ty2G ← generalizeUniverseMVars ty2
           let rawIffGoal := mkApp2 (Lean.mkConst ``Iff) ty1G ty2G
@@ -667,6 +669,8 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
         hasResidualSuffCert := (res.residual.bind (fun (rr : ResidualReduction) => rr.sufficiencyCert)).isSome
         hasResidualExactCert := (res.residual.bind (fun (rr : ResidualReduction) => rr.exactTargetCert)).isSome
         residualOps := (res.residual.map (fun (rr : ResidualReduction) => rr.opsApplied)).getD #[]
+        residualNegative := (res.residual.map (·.negative)).getD {}
+        residualExactProved := res.residual.any (·.exactProveCert.isSome)
         residualRefuted := (res.residual.map (fun (rr : ResidualReduction) => rr.refuted)).getD false
         residualRefuteStatus := res.residual.bind (fun (rr : ResidualReduction) => rr.refuteStatus)
         hasResidualRefuteCert := (res.residual.bind (fun (rr : ResidualReduction) => rr.exactRefuteCert)).isSome
@@ -962,5 +966,90 @@ def runBatchEvalJsonl (baseEnv : Environment) (inPath outPath : String)
   if newlyRun > 0 then
     IO.println s!"  Avg Latency           : {totalMs / newlyRun} ms / pair ({totalMs} ms total)"
   IO.println "================================================================================"
+
+/-- Run Experiment B (`direct`, `split`, `residual`, or `all`) over a JSONL pair file with fresh per-arm `Core.State`. -/
+def runExpBJsonl (baseEnv : Environment) (inPath outPath : String) (arm : String)
+    (limit? : Option Nat := none) (shardIdx : Nat := 0) (numShards : Nat := 1)
+    (resume : Bool := false) : IO Unit := do
+  let raw ← IO.FS.readFile inPath
+  let lines := (raw.splitOn "\n").toArray.filter (fun s => !s.trimAscii.toString.isEmpty)
+  let total := match limit? with | some n => min n lines.size | none => lines.size
+  let doneIds ← if resume then loadCompletedIds outPath else pure ({} : Std.HashSet String)
+  if !resume then
+    IO.FS.writeFile outPath ""
+  let armsToRun : Array String :=
+    if arm == "all" then #["direct", "split", "residual"] else #[arm]
+  let mut processed := 0
+  for i in [0:total] do
+    if i % max 1 numShards != shardIdx then continue
+    let line := lines[i]!
+    let row ← match parseBatchInputLine line i with
+      | .ok r => pure r
+      | .error err => throw <| IO.userError s!"Line {i + 1}: {err}"
+    if resume && doneIds.contains row.sampleId then
+      continue
+    processed := processed + 1
+    let tElab0 ← IO.monoMsNow
+    let outObj : Json ←
+      match ← elaboratePairTypes baseEnv row false with
+      | .error (.refEnvError errMsg _) =>
+        let tElab1 ← IO.monoMsNow
+        pure <| Json.mkObj [
+          ("sample_id", toJson row.sampleId),
+          ("problem_id", toJson row.problemId),
+          ("status", toJson "REF_ENV_SKIPPED"),
+          ("error", toJson errMsg),
+          ("elab_ms", toJson (tElab1 - tElab0))
+        ]
+      | .error (.predError errMsg _ _) =>
+        let tElab1 ← IO.monoMsNow
+        pure <| Json.mkObj [
+          ("sample_id", toJson row.sampleId),
+          ("problem_id", toJson row.problemId),
+          ("status", toJson "PRED_COMPILE_ERROR"),
+          ("error", toJson errMsg),
+          ("elab_ms", toJson (tElab1 - tElab0))
+        ]
+      | .ok (rowEnv, ty1, ty2, _, _, _) =>
+        let tElab1 ← IO.monoMsNow
+        let elabMs := tElab1 - tElab0
+        let mut armResults : Array ExpBArmResult := #[]
+        for a in armsToRun do
+          let coreCtx : Core.Context := {
+            fileName := s!"<{row.sampleId}:{a}>"
+            fileMap := FileMap.ofString ""
+            maxHeartbeats := 0
+          }
+          let coreState : Core.State := { env := rowEnv }
+          let diag ← IO.mkRef ({} : Pass2Diag)
+          let r ←
+            try
+              let pluginContext := if (← IO.getEnv "LEANDIFF_EXPORT_B") == some "1" && a == "residual"
+                then some (baseEnv,cleanHeaderLines row.header) else none
+              let act : TermElabM ExpBArmResult :=
+                withPass2Diagnostics diag (evalExpBContractArm ty1 ty2 a row.sampleId pluginContext)
+              pure (← (act.run' {} {}).toIO coreCtx coreState).1
+            catch ex =>
+              pure { arm := a, status := "ERROR", error? := some (toString ex) }
+          armResults := armResults.push r
+        if arm == "all" then
+          pure <| Json.mkObj [
+            ("sample_id", toJson row.sampleId),
+            ("problem_id", toJson row.problemId),
+            ("status", toJson "OK"),
+            ("elab_ms", toJson elabMs),
+            ("direct", toJson armResults[0]!),
+            ("split", toJson armResults[1]!),
+            ("residual", toJson armResults[2]!)
+          ]
+        else
+          let r := armResults[0]!
+          let j := toJson r
+          pure <| ((j.setObjVal! "sample_id" (toJson row.sampleId)).setObjVal! "problem_id"
+            (toJson row.problemId)).setObjVal! "elab_ms" (toJson elabMs)
+    let h ← IO.FS.Handle.mk outPath IO.FS.Mode.append
+    h.putStrLn outObj.compress
+    h.flush
+    IO.println s!"[{processed}] {row.sampleId} ({arm}) done"
 
 end LeanStatDiff

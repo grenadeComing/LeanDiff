@@ -391,6 +391,7 @@ inductive ResidualStatus where
   | trivialTrue    -- Layer 1 already certified `EQUIVALENT` (`R = True`)
   | notApplicable  -- Layer 1 is falsified or vacuous
   | reduced        -- Open verdict with strictly smaller kernel-certified `R`
+  | splitOnly      -- exact domain contract, decomposed but no global compression
   | unreduced      -- Open verdict with no strictly smaller certified reduction found
   deriving Repr, BEq, DecidableEq, Inhabited
 
@@ -400,6 +401,7 @@ def toCode : ResidualStatus → String
   | .trivialTrue   => "TRIVIAL_TRUE"
   | .notApplicable => "NOT_APPLICABLE"
   | .reduced       => "REDUCED"
+  | .splitOnly     => "SPLIT_ONLY"
   | .unreduced     => "UNREDUCED"
 
 instance : ToString ResidualStatus where
@@ -412,6 +414,7 @@ end ResidualStatus
 
 /-- Formal target relative to which `EXACT` equivalence `R ↔ Target` is defined. -/
 inductive ResidualTargetKind where
+  | domain     -- symmetric guarded conclusion, premise alignment required
   | contract   -- Target_con (ACE Def 2.1 unconditional disjunction)
   | logical    -- Target_log (pointwise logical equivalence under alignments)
   | closedIff  -- Raw closed biconditional `s1Raw ↔ s2Raw`
@@ -420,6 +423,7 @@ inductive ResidualTargetKind where
 namespace ResidualTargetKind
 
 def toCode : ResidualTargetKind → String
+  | .domain    => "DOMAIN"
   | .contract  => "CONTRACT"
   | .logical   => "LOGICAL"
   | .closedIff => "CLOSED_IFF"
@@ -452,8 +456,73 @@ instance : ToJson ResidualExactness where
 
 end ResidualExactness
 
-/-- Certified minimal residual formula `R` paired with kernel certificates. -/
+/-- Evidence for the domain of a negative result, separate from refutability itself. -/
+inductive SeparationStatus where
+  | premise | sharedConclusion | disjunctive | unverified | offDomain
+  deriving Repr, BEq, Inhabited
+
+def SeparationStatus.certified : SeparationStatus → Bool
+  | .premise | .sharedConclusion | .disjunctive => true
+  | _ => false
+
+def SeparationStatus.toCode : SeparationStatus → String
+  | .premise => "CERTIFIED_PREMISE_SEP"
+  | .sharedConclusion => "CERTIFIED_SHARED_CONC_SEP"
+  | .disjunctive => "CERTIFIED_IN_DOMAIN_DISJUNCTIVE"
+  | .unverified => "ONLY_NEG_A_DOMAIN_UNVERIFIED"
+  | .offDomain => "VERIFIED_OFF_DOMAIN"
+
+instance : ToJson SeparationStatus where
+  toJson s := toJson s.toCode
+
+/-- Negative evidence and search accounting are independent. An unsuccessful fallback is a try.
+    A proof of separation need not supply a closed, printable assignment. -/
+structure NegativeTrace where
+  refutedTarget : Bool := false
+  inDomainSepStatus : Option SeparationStatus := none
+  concreteWitness? : Option (Array BindingAssignment) := none
+  universeSpecialized : Bool := false
+  triedRawFallback : Bool := false
+  winningPath : Array String := #[]
+  liftKind : Option String := none
+  deriving Repr, Inhabited
+
+def NegativeTrace.inDomain (a : NegativeTrace) : Bool :=
+  a.refutedTarget && a.inDomainSepStatus.any (·.certified)
+
+def NegativeTrace.pairs (r : NegativeTrace) : List (String × Json) := [
+  ("refutedTarget", toJson r.refutedTarget), ("inDomainSepStatus", toJson r.inDomainSepStatus),
+  ("concreteWitness", toJson r.concreteWitness?), ("universeSpecialized", toJson r.universeSpecialized),
+  ("triedRawFallback", toJson r.triedRawFallback), ("winningPath", toJson r.winningPath),
+  ("liftKind", toJson r.liftKind)]
+
+instance : ToJson NegativeTrace where
+  toJson r := Json.mkObj r.pairs
+
+/-- Certified residual formula paired with kernel certificates. -/
+structure DomainReport where
+  profile : String
+  layout : String
+  aNodes : Nat
+  bNodes : Nat
+  oneGuardNodes : Nat
+  eNodes : Nat
+  logicalNodes : Nat
+  residualNodes : Nat
+  rOverB : Float
+  rOverA : Float
+  rOverE : Float
+  guards : Array String
+  components : Array (Array Nat)
+  a : String
+  b : String
+  logical : String
+  closedIff : String
+  deriving Inhabited, Repr, ToJson
+
 structure ResidualReduction where
+  domainReport : Option DomainReport := none
+  layerCerts : Array KernelCert := #[]
   status               : ResidualStatus
   targetKind           : Option ResidualTargetKind := none
   exactness            : Option ResidualExactness := none
@@ -464,8 +533,13 @@ structure ResidualReduction where
   opsApplied           : Array String := #[]
   sufficiencyCert      : Option KernelCert := none
   exactTargetCert      : Option KernelCert := none
-  refuted              : Bool := false
-  refuteStatus         : Option String := none  -- "REFUTED_IN_DOMAIN" | "REFUTED_OFF_DOMAIN"
+  negative             : NegativeTrace := {}
+  exactProveCert       : Option KernelCert := none
+  refuteStatus         : Option String := none
+  refuteSource         : Option String := none  -- "residual_monolithic" | "residual_pre" | "residual_conc" | "raw_pre_fallback" | "raw_conc_fallback" | "residual_disj"
+  domainCheck          : Option String := none  -- "premise_separation" | "verified_shared" | "proved_outside" | "incomplete_assignment" | "unproved" | "no_assignment" | "multi_branch_verified" | "multi_branch_unverified"
+  refuteDetails        : Array String := #[]
+  allBranchesWitnessed : Bool := false
   refuteWitness        : Option String := none
   refuteAssignments    : Array BindingAssignment := #[]
   exactRefuteCert      : Option KernelCert := none
@@ -477,8 +551,13 @@ structure ResidualReduction where
   compactLossyCert     : Option KernelCert := none
   deriving Repr, Inhabited
 
+/-- Compatibility projection used by earlier consumers, never a substitute for a ¬Target proof. -/
+def ResidualReduction.refuted (r : ResidualReduction) := r.negative.inDomain
+
 instance : ToJson ResidualReduction where
-  toJson r := Json.mkObj [
+  toJson r := Json.mkObj <| r.negative.pairs ++ [
+    ("exactProveCert", toJson r.exactProveCert),
+    ("domainReport", toJson r.domainReport), ("layerCerts", toJson r.layerCerts),
     ("status", toJson r.status),
     ("targetKind", toJson r.targetKind),
     ("exactness", toJson r.exactness),
@@ -491,6 +570,10 @@ instance : ToJson ResidualReduction where
     ("exactTargetCert", toJson r.exactTargetCert),
     ("refuted", toJson r.refuted),
     ("refuteStatus", toJson r.refuteStatus),
+    ("refuteSource", toJson r.refuteSource),
+    ("domainCheck", toJson r.domainCheck),
+    ("refuteDetails", toJson r.refuteDetails),
+    ("allBranchesWitnessed", toJson r.allBranchesWitnessed),
     ("refuteWitness", toJson r.refuteWitness),
     ("refuteAssignments", toJson r.refuteAssignments),
     ("exactRefuteCert", toJson r.exactRefuteCert),
@@ -911,7 +994,7 @@ def prettyPrint (r : DiffResult) : String := Id.run do
   if let some comp := r.componentDiff then
     lines := lines.push s!"Components  : [{comp.alignmentNote}] domain={comp.domainRelation}, conc(shared)={comp.conclusionOnSharedDomain}, conc(raw)={comp.conclusionUnconditional}, disjoint={comp.disjointOnSharedDomain}"
   if let some res := r.residual then
-    if res.status == .reduced then
+    if res.status == .reduced || res.domainReport.isSome then
       let exStr := res.exactness.map (·.toCode) |>.getD "?"
       let tkStr := res.targetKind.map (·.toCode) |>.getD "?"
       let stmtStr := res.residualStmt.getD "?"
@@ -921,8 +1004,8 @@ def prettyPrint (r : DiffResult) : String := Id.run do
         lines := lines.push s!"ResidualCert: [{sc.certKind}] {sc.theoremType}"
       if res.refuted then
         lines := lines.push s!"ResidualRef : REFUTED ({res.refuteWitness.getD "?"})"
-      else if res.refuteStatus == some "REFUTED_OFF_DOMAIN" then
-        lines := lines.push s!"ResidualNote: OFF-DOMAIN contract refutation ({res.refuteWitness.getD "?"}) violates shared precondition; excluded from hard refutation"
+      else if res.negative.refutedTarget then
+        lines := lines.push s!"ResidualNote: {res.negative.inDomainSepStatus.map (·.toCode)} ({res.refuteWitness.getD "?"})"
       if let some rc := res.exactRefuteCert then
         lines := lines.push s!"RefuteCert  : [{rc.certKind}] {rc.theoremType}"
       if let (some cs, some ca) := (res.compactLossyStmt, res.compactLossyAstNodes) then

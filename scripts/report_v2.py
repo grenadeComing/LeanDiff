@@ -1,4 +1,4 @@
-"""English presentation of v2.0 evidence. The input record is read-only."""
+"""English presentation of v2.0 and guarded v3.0 evidence. The input record is read-only."""
 import argparse
 import json
 import subprocess
@@ -84,6 +84,7 @@ class Fact:
     keys: tuple = ()       # Results also expressed by a more detailed section.
     human_only: bool = False
     witness: tuple = ()    # A concrete separation of premises or guarded conclusions.
+    withheld: str = ""     # Same claim without its structural witness values.
 
 
 @dataclass
@@ -99,10 +100,10 @@ class Block:
     details: dict = field(default_factory=dict)
     formula: str = ""
 
-    def claim(self, text, *proofs, keys=(), human_only=False, witness=()):
+    def claim(self, text, *proofs, keys=(), human_only=False, witness=(), withheld=""):
         if not proofs or not all(verified(p) for p in proofs):
             raise ValueError("a fact requires a verified certificate")
-        self.lines.append(Fact(text, proofs, keys, human_only, witness))
+        self.lines.append(Fact(text, proofs, keys, human_only, witness, withheld))
 
     def note(self, text):
         self.lines.append(Note(text))
@@ -218,6 +219,7 @@ class Finding:
     direction: str = ""
     localizes: bool = False
     assignment: tuple = ()
+    withheld: str = ""
 
 
 # Disjoint conclusions may both be false. Disjointness alone does not separate a matching.
@@ -275,10 +277,13 @@ def matching_findings(match, index):
         else:
             continue
         witness = "Witness: " + (values + " " + detail if values else detail.capitalize())
+        withheld = "Witness: [values withheld] " + detail if values else ""
         if w.get("abstracted_term"):
             witness += " (abstracted term: " + code(w["abstracted_term"]) + ")"
+            if withheld:
+                withheld += " (abstracted term: " + code(w["abstracted_term"]) + ")"
         result.append(Finding(kind, phrase, cert, index, target != "ABSTRACT_SUBJECT_BOUND", witness, yes,
-                              target in ("ASSUMPTIONS", "CONCLUSIONS_ON_SHARED"), assignment_key(w.get("assignment"))))
+                              target in ("ASSUMPTIONS", "CONCLUSIONS_ON_SHARED"), assignment_key(w.get("assignment")), withheld))
     cert = first_cert(match.get("refutation_cert"))
     if cert and not any(f.difference and f.kind in ("contract", "premise") for f in result):
         result.append(Finding("contract", "The aligned premises and conclusions differ", cert, index))
@@ -362,8 +367,22 @@ def difference(r, align):
     s = r.get("structural_diff") or {}
     b = Block("Difference", details={k: s[k] for k in ("correspondences", "component_diff", "alignment_note",
               "alignments_checked", "all_alignments_complete", "all_alignments_refuted") if k in s})
-    residual_proofs = exact_difference_proofs(s.get("residual") or r.get("residual") or {}, "CONTRACT")
-    unlocalized = residual_proofs and not any(f.localizes for f in align.findings)
+    rr = s.get("residual") or r.get("residual") or {}
+    residual_proofs = component_proofs(rr)
+    if rr.get("target_kind") == "DOMAIN":
+        if residual_proofs:
+            b.claim(guarded_difference(rr) + ".", *residual_proofs, keys=("component_difference",))
+            point = guarded_assignment(rr)
+            if point and not any(f.localizes and f.assignment == assignment_key(point) for f in align.findings):
+                b.claim("  Witness: " + assignment(point) + ".", *residual_proofs,
+                        witness=assignment_key(point), withheld="  Witness: [values withheld].")
+        elif (domain_outcome(rr) in ("OPEN", "PROVED") and rr["domain_report"].get("a") == "REFUTED"
+              and (audit := layer_cert(rr, "refuted_A"))):
+            b.claim("Unrestricted agreement of premises and conclusions fails. "
+                    "This alone does not refute agreement on shared premises.", audit,
+                    keys=("unrestricted_difference",))
+    unlocalized = (residual_proofs and rr.get("target_kind") == "CONTRACT"
+                   and not any(f.localizes for f in align.findings))
     if unlocalized:
         b.claim("A difference is certified (see Residual), not localized to premises or conclusions.", *residual_proofs, keys=("component_difference",))
     if not s.get("aligned") and not residual_proofs:
@@ -381,7 +400,7 @@ def difference(r, align):
         for kind in ("premise", "conclusion", "contract"):
             statements = [(phrase, fs) for (k, phrase), fs in phrases.items() if k == kind]
             has_exact = any(f.description == "The aligned premises and conclusions are equivalent" for f in align.findings)
-            if not statements and kind != "contract" and not (has_exact or unlocalized or contract_difference):
+            if not statements and kind != "contract" and not (has_exact or residual_proofs or contract_difference):
                 subject = "Premises" if kind == "premise" else "Conclusions"
                 b.note(subject + ": no difference found.")
             for phrase, fs in statements:
@@ -391,7 +410,8 @@ def difference(r, align):
                 seen = set()
                 for f in fs:
                     if f.witness and f.direction not in seen:
-                        b.claim("  " + f.witness + ".", f.proof, witness=f.assignment if f.localizes else ())
+                        b.claim("  " + f.witness + ".", f.proof, witness=f.assignment if f.localizes else (),
+                                withheld="  " + f.withheld + "." if f.withheld else "")
                         seen.add(f.direction)
         if align.count > 1 and any(not align.covers_all(fs) for fs in phrases.values()):
             b.note("Counts are per finding. Each matching is counted once per line.")
@@ -405,8 +425,126 @@ def difference(r, align):
     return b
 
 
+GUARDED_AGREEMENT = ("R holds exactly when some matching makes the premises equivalent everywhere "
+                     "and the conclusions equivalent wherever both premises hold.")
+
+
+SEPARATIONS = {
+    "CERTIFIED_PREMISE_SEP": "The premises differ",
+    "CERTIFIED_SHARED_CONC_SEP": "The conclusions differ on shared premises",
+    "CERTIFIED_IN_DOMAIN_DISJUNCTIVE": "The premises differ or the conclusions differ on shared premises",
+}
+
+
+def guarded_cert(cert):
+    """Require the axiom manifest supplied by the v3 kernel checker."""
+    return (verified(cert) and isinstance(cert.get("axioms"), list)
+            and all(a in ("propext", "Classical.choice", "Quot.sound") for a in cert["axioms"]))
+
+
+def layer_cert(rr, kind):
+    return next((c for c in rr.get("layer_certs") or () if guarded_cert(c) and c["cert_kind"] == kind), None)
+
+
+def domain_bridge(rr):
+    """Check the exported certificate roles and layout before presenting a guarded goal."""
+    d = rr.get("domain_report") or {}
+    mode = {"REDUCED": "compressed", "SPLIT_ONLY": "split_only", "UNREDUCED": "unreduced"}.get(rr.get("status"))
+    n, cap = d.get("residual_nodes"), d.get("one_guard_nodes")
+    if not (rr.get("target_kind") == "DOMAIN" and rr.get("exactness") == "EXACT"
+            and rr.get("alignment_complete") is True and rr.get("residual_stmt")
+            and mode and d.get("layout") == mode and d.get("guards")
+            and isinstance(n, int) and isinstance(cap, int) and 0 < n == rr.get("residual_ast_nodes")
+            and cap > 0 and (n < cap) == (mode == "compressed")
+            and (mode != "split_only" or (d.get("profile") != "T_B"
+                and any(len(pair) == 2 for pair in d.get("components") or ())))
+            and all(layer_cert(rr, name) for name in ("A_to_B", "B_iff_one_guard", "B_to_L", "L_to_E"))
+            and guarded_cert(rr.get("exact_target_cert")) and guarded_cert(rr.get("sufficiency_cert"))
+            and rr["exact_target_cert"]["cert_kind"] == "residual_exact_domain"
+            and rr["sufficiency_cert"]["cert_kind"] == "residual_suff_exact_domain"):
+        return ()
+    return rr["exact_target_cert"], rr["sufficiency_cert"]
+
+
+def domain_outcome(rr):
+    """An auxiliary negative unrestricted comparison is never a negative guarded comparison."""
+    if not domain_bridge(rr):
+        return None
+    state = rr["domain_report"].get("b")
+    neg, pos = rr.get("exact_refute_cert"), rr.get("exact_prove_cert")
+    if state == "REFUTED":
+        cert = layer_cert(rr, "refuted_B")
+        if (cert and guarded_cert(neg) and cert["theorem_type"] == neg["theorem_type"] and not pos
+                and rr.get("refuted_target") is True and rr.get("in_domain_sep_status") in SEPARATIONS
+                and rr.get("refute_status") == "REFUTED_IN_DOMAIN" and rr.get("refuted") is True
+                and not layer_cert(rr, "proved_B")):
+            return state
+    elif (not neg and not rr.get("refuted_target") and not rr.get("refuted") and not rr.get("refute_status")
+          and not rr.get("in_domain_sep_status") and not layer_cert(rr, "refuted_B")):
+        positive = layer_cert(rr, "proved_B")
+        if (state == "PROVED" and guarded_cert(pos) and positive and pos["theorem_type"] == positive["theorem_type"]
+                and layer_cert(rr, "proved_L") and layer_cert(rr, "proved_E")):
+            return state
+        if state == "OPEN" and not pos and not positive:
+            return state
+    return None
+
+
+def guarded_difference(rr):
+    text = SEPARATIONS[rr["in_domain_sep_status"]]
+    if len(rr["domain_report"]["guards"]) > 1:
+        text += " across all variable matchings"
+    if rr.get("universe_specialized"):
+        text += " at universe level zero"
+    return text
+
+
+def component_proofs(rr):
+    return exact_difference_proofs(rr, "CONTRACT") or exact_difference_proofs(rr, "DOMAIN")
+
+
+def guarded_assignment(rr):
+    # A flattened array of assignments for multiple matchings is not a single point.
+    if len(rr["domain_report"]["guards"]) == 1:
+        return rr.get("concrete_witness")
+
+
+def guarded_residual(rr, b, also_difference):
+    state = domain_outcome(rr)
+    if not state:
+        b.note("Incomplete guarded comparison record.")
+        return b
+    exact, suff = domain_bridge(rr)
+    b.formula = rr["residual_stmt"]
+    intro = GUARDED_AGREEMENT
+    if rr["status"] == "SPLIT_ONLY":
+        intro += " The comparison was split into components without reducing its total size."
+    elif rr["status"] == "UNREDUCED":
+        intro += " No compression is claimed."
+    b.claim(intro, exact)
+    if state == "REFUTED":
+        scope = " at universe level zero" if rr.get("universe_specialized") else ""
+        text = "R is false" + scope + ". This alone does not refute A ↔ B."
+        point = guarded_assignment(rr)
+        if not also_difference:
+            text += " " + guarded_difference(rr) + "."
+            if point:
+                text += " A certified assignment is " + assignment(point) + "."
+        b.claim(text, exact, rr["exact_refute_cert"], layer_cert(rr, "refuted_B"),
+                keys=("component_difference",), witness=assignment_key(point))
+    elif state == "PROVED":
+        b.claim("The guarded comparison holds and A ↔ B is proved.", exact, rr["exact_prove_cert"],
+                layer_cert(rr, "proved_B"), layer_cert(rr, "proved_E"), keys=("iff",))
+    else:
+        b.claim("Proving R suffices for A ↔ B. Refuting R alone would not refute A ↔ B.", suff)
+        b.note("R is open.")
+    return b
+
+
 def recorded_residual_refutation(rr):
     """Require the reported domain outcome and a proof of the corresponding negation."""
+    if rr.get("target_kind") == "DOMAIN":
+        return domain_outcome(rr) == "REFUTED"
     status = rr.get("refute_status")
     if status != "REFUTED_OFF_DOMAIN" and not (status == "REFUTED_IN_DOMAIN" and rr.get("refuted") is True):
         return False
@@ -421,10 +559,12 @@ def recorded_residual_refutation(rr):
     return neg["theorem_type"] in ("¬" + stmt, "¬ " + stmt, "¬(" + stmt + ")", "¬ (" + stmt + ")")
 
 
-def residual(r):
+def residual(r, also_difference=False):
     s = r.get("structural_diff") or {}
     rr = s.get("residual") or r.get("residual") or {}
     b = Block("Residual", details=rr)
+    if rr.get("target_kind") == "DOMAIN":
+        return guarded_residual(rr, b, also_difference)
     if rr.get("status") == "TRIVIAL_TRUE":
         b.note("Not applicable: no residual was required.")
         return b
@@ -581,8 +721,10 @@ def verdict(r, align):
     s = r.get("structural_diff") or {}
     rr = s.get("residual") or r.get("residual") or {}
     whole = exact_difference_proofs(rr, "CLOSED_IFF")
-    components = exact_difference_proofs(rr, "CONTRACT")
-    if whole:
+    components = component_proofs(rr)
+    if components and rr.get("target_kind") == "DOMAIN":
+        b.claim(guarded_difference(rr), *components, keys=("component_difference",))
+    elif whole:
         if not proofs:
             b.lines.clear()
         b.claim("A and B are not equivalent", *whole, keys=("not_iff",))
@@ -638,7 +780,7 @@ def report_blocks(record, sections=None, *, compact=False, omit_empty=False):
     align = analyze_alignment(r) if selected.intersection(("verdict", "difference")) else None
     builders = {"verdict": lambda: verdict(r, align), "truth": lambda: truth(r),
                 "relation": lambda: relation(r), "difference": lambda: difference(r, align),
-                "residual": lambda: residual(r), "structure": lambda: structure(r)}
+                "residual": lambda: residual(r, "difference" in selected), "structure": lambda: structure(r)}
     blocks = {key: builders[key]() for key in SECTIONS if key in selected}
 
     # Every fact must point to an actual certificate in this normalized input.
@@ -654,7 +796,10 @@ def report_blocks(record, sections=None, *, compact=False, omit_empty=False):
             block.lines = [line for line in block.lines if isinstance(line, Fact) and not line.human_only]
             if limits:
                 for fact in block.lines:
-                    fact.text += " (" + " ".join(limits) + ")"
+                    caveat = " (" + " ".join(limits) + ")"
+                    fact.text += caveat
+                    if fact.withheld:
+                        fact.withheld += caveat
         if default and "difference" in blocks and "residual" in blocks:
             rr = s.get("residual") or r.get("residual") or {}
             key = assignment_key(rr.get("refute_assignments"))

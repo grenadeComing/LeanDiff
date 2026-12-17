@@ -116,6 +116,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     | _ :: rest => extractFlagVal flag rest
 
   let outPath := extractFlagVal "--out" args
+  let armFlag := (extractFlagVal "--arm" args).getD "all"
   let limit? := (extractFlagVal "--limit" args).bind (·.toNat?)
   let shardFlag? := extractFlagVal "--shard" args
 
@@ -126,6 +127,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     | "--eval-downstream" :: rest => stripFlags rest
     | "--full-mathlib" :: rest => stripFlags rest
     | "--out" :: _ :: rest => stripFlags rest
+    | "--arm" :: _ :: rest => stripFlags rest
     | "--limit" :: _ :: rest => stripFlags rest
     | "--shard" :: _ :: rest => stripFlags rest
     | x :: rest => x :: stripFlags rest
@@ -184,6 +186,17 @@ unsafe def main (args : List String) : IO UInt32 := do
       | none => pure (0, 1)
     let baseEnv ← loadBaseEnv fullMathlibFlag
     runBatchEvalJsonl baseEnv inPath oPath limit? shardIdx numShards resumeFlag evalDownstreamFlag
+    return 0
+
+  | ["exp-b", inPath] =>
+    let some oPath := outPath | do
+      IO.eprintln "Error: `exp-b` requires `--out <out.jsonl>`."
+      return 1
+    let (shardIdx, numShards) ← match shardFlag? with
+      | some s => parseShardFlag s
+      | none => pure (0, 1)
+    let baseEnv ← loadBaseEnv fullMathlibFlag
+    runExpBJsonl baseEnv inPath oPath armFlag limit? shardIdx numShards resumeFlag
     return 0
 
   | ["check-compile-jsonl", inPath] =>

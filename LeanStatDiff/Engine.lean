@@ -405,7 +405,7 @@ private structure AlignmentTrace where
   exhausted : Option Bool := none
 
 private def searchStatements (facts : IO.Ref (Array WholeFinding))
-    (trace : IO.Ref AlignmentTrace) (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :
+    (trace : IO.Ref AlignmentTrace) (sink : EvidenceSink) (s1 s2 : Expr) (leftLabel : Option String := none) (rightLabel : Option String := none) :
     TermElabM PendingDiffResult :=
   withAmpleHeartbeats do
   let t0 ← IO.monoMsNow
@@ -573,7 +573,7 @@ private def searchStatements (facts : IO.Ref (Array WholeFinding))
     for cand in cands do
       let needRefute := !seenUnrefuted
       let fastOnly := cands.size > 2 && seenUnrefuted && !cand.isIdentityOrder && !cand.isNameMatched
-      let out ← evaluateAlignedContract s1 s2 cand san1 san2 (some impCache) needRefute fastOnly
+      let out ← evaluateAlignedContract s1 s2 cand san1 san2 (some impCache) needRefute fastOnly (some sink)
       outs := outs.push out
       if out.refuteCert?.isNone then
         seenUnrefuted := true
@@ -1215,10 +1215,11 @@ private def compareExprsCollecting (s1 s2 : Expr) (leftLabel : Option String := 
   let (s1Raw, s2Raw) := alignEntrypointUniverseParams s1RawOrig s2RawOrig
   let facts ← IO.mkRef #[]
   let trace ← IO.mkRef ({ left := s1Raw, right := s2Raw } : AlignmentTrace)
-  let pending ← searchStatements facts trace s1Raw s2Raw (some lLbl) (some rLbl)
+  let evidence : EvidenceSink ← IO.mkRef #[]
+  let pending ← searchStatements facts trace evidence s1Raw s2Raw (some lLbl) (some rLbl)
   let baseRes ← enforceCertifiedResult s1RawOrig s2RawOrig pending
   let (s1RawRes, s1Canon, h1Canon, s2RawRes, s2Canon, h2Canon, lvlAlignComplete) ← do
-    if baseRes.verdict == .unknown || baseRes.verdict == .impliesLeftOnly || baseRes.verdict == .impliesRightOnly then
+    if baseRes.verdict.isResidualOpen then
       let (c1, p1) ← canonicalizeStmtWithProof s1Raw
       let (c2, p2) ← canonicalizeStmtWithProof s2Raw
       let (bijs, substTrunc) ← discoverBinderLevelSubstsWithStatus c1 c2 false
@@ -1245,7 +1246,7 @@ private def compareExprsCollecting (s1 s2 : Expr) (leftLabel : Option String := 
         if vg == (← mkArrow s2RawRes s1RawRes) then pure (some (false, vp)) else pure none
       | _, _, _ => pure none
     else pure none
-  let (resRed, rPair?) ← computeResidualReduction s1RawRes s2RawRes s1Canon s2Canon h1Canon h2Canon baseRes closedImp? lvlAlignComplete
+  let (resRed, rPair?) ← computeResidualReduction s1RawRes s2RawRes s1Canon s2Canon h1Canon h2Canon baseRes closedImp? lvlAlignComplete (← evidence.get)
   let vacOverallCert? ← verifyVacuousOverallCert s1RawOrig s2RawOrig pending
   let mut allFacts := ← facts.get
   for (v, c?) in #[(baseRes.verdict, baseRes.kernelCert), (.bothTrue, pending.trivialBothTrueCert?),

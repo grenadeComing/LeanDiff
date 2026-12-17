@@ -45,8 +45,16 @@ def check_record(row):
     exact_negative = (rr.get("status") == "REDUCED" and rr.get("residual_stmt") and rr.get("exactness") == "EXACT"
                       and rr.get("refute_status") == "REFUTED_IN_DOMAIN" and rr.get("refuted") is True
                       and verified(rr.get("exact_refute_cert")) and verified(rr.get("exact_target_cert")))
+    if rr.get("target_kind") == "DOMAIN":
+        # Independent of compression. Check the guarded proof itself, not the optional ¬A.
+        d = rr.get("domain_report") or {}
+        exact_negative = (rr.get("status") in ("REDUCED", "SPLIT_ONLY", "UNREDUCED")
+                          and d.get("b") == "REFUTED" and rr.get("refuted_target") is True
+                          and rr.get("exactness") == "EXACT" and verified(rr.get("exact_target_cert"))
+                          and verified(rr.get("exact_refute_cert"))
+                          and any(verified(c) and c["cert_kind"] == "refuted_B" for c in rr.get("layer_certs", [])))
     target = rr.get("target_kind") if exact_negative else None
-    if ("not_iff" in residual) != (target == "CLOSED_IFF") or ("component_difference" in residual) != (target == "CONTRACT"):
+    if ("not_iff" in residual) != (target == "CLOSED_IFF") or ("component_difference" in residual) != (target in ("CONTRACT", "DOMAIN")):
         raise ValueError("residual conclusion disagrees with its exact target")
     if "not_iff" in residual and ("not_iff" not in summary or "iff" in summary):
         raise ValueError("whole-statement verdict contradicts the residual")
@@ -57,7 +65,7 @@ def check_record(row):
             findings = [f for f in align.findings if f.kind == kind and f.difference]
             if not findings or not align.covers_all(findings):
                 raise ValueError("a partial difference reached the whole-record verdict")
-    if target == "CONTRACT":
+    if target in ("CONTRACT", "DOMAIN"):
         if not summary.intersection(("component_difference", "premise_difference", "conclusion_difference")):
             raise ValueError("Verdict omits the certified component difference")
         if not any(f.localizes for f in align.findings) and "component_difference" not in detail:
