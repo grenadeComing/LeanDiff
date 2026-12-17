@@ -1,3 +1,4 @@
+import LeanStatDiff.Residual.Export
 import LeanStatDiff.Residual.Generate
 
 namespace LeanStatDiff
@@ -14,7 +15,10 @@ structure ExpBArmResult where
   targetAstNodes      : Nat := 0
   residualAstNodes?   : Option Nat := none
   provedNegT          : Bool := false
-  inDomain            : Bool := false
+  negative            : NegativeTrace := {}
+  provedTarget        : Bool := false
+  certificates        : Array KernelCert := #[]
+  diagnostics         : Json := Json.null
   hasConcreteWitness  : Bool := false
   allBranchesWitnessed: Bool := false
   refuteStatus?       : Option String := none
@@ -32,8 +36,13 @@ structure ExpBArmResult where
   error?              : Option String := none
   deriving Inhabited
 
+def ExpBArmResult.inDomain (r : ExpBArmResult) := r.negative.inDomain
+
 instance : ToJson ExpBArmResult where
-  toJson r := Json.mkObj [
+  toJson r := Json.mkObj <| r.negative.pairs ++ [
+    ("proved_target", toJson r.provedTarget),
+    ("certificates", toJson r.certificates),
+    ("diagnostics", r.diagnostics),
     ("arm", toJson r.arm),
     ("status", toJson r.status),
     ("num_matchings", toJson r.numMatchings),
@@ -64,7 +73,8 @@ private structure ExpBSplitBranch where
   rawBranch          : Expr
   prfNegBr           : Expr
   usedSpec           : Bool
-  inDomain           : Bool
+  sep                : SeparationStatus
+  assignments        : Array BindingAssignment
   hasConcreteWitness : Bool
   detail             : String
 
@@ -146,7 +156,8 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
         (← IO.getStdout).flush
         let t0 ← IO.monoMsNow
         let mut provedNegT := false
-        let mut inDomain := false
+        let mut negative : NegativeTrace := {}
+        let mut certificates := #[]
         let mut hasConcreteWitness := false
         let mut refuteStatus? : Option String := none
         let mut refuteWitness? : Option String := none
@@ -157,7 +168,8 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
           let negGoal := mkApp (Lean.mkConst ``Not) targetEff
           if let some kc ← mkKernelCert "exp_b_direct_neg_target" negGoal prfNegT then
             provedNegT := true
-            hasConcreteWitness := !wAssigns.isEmpty
+            hasConcreteWitness := !wAssigns.isEmpty && rawBranches.size == 1 &&
+              wbVals.size == rawBranches[0]!.1.sharedBinders.size
             refuteWitness? := some wLbl
             certKind? := some kc.certKind
             certTheorem? := some kc.theoremType
@@ -168,13 +180,19 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
               hasPreComponent := true, hasConcComponent := true,
               rPreExpr? := some preIff, rConcExpr? := some concIff
             }
-            inDomain ← isContractRefutationInDomain rawDatas wbVals
-            refuteStatus? := some (if inDomain then "REFUTED_IN_DOMAIN" else "REFUTED_OFF_DOMAIN")
+            let dom ← isContractRefutationInDomain rawDatas wbVals
+            let sep := if dom then SeparationStatus.disjunctive else .unverified
+            negative := {
+              refutedTarget := true, universeSpecialized := usedSpec,
+              inDomainSepStatus := some sep, winningPath := #["direct"], liftKind := some "direct",
+              concreteWitness? := if hasConcreteWitness then some wAssigns else none }
+            certificates := #[kc]
+            refuteStatus? := some (legacyStatus sep)
         let t1 ← IO.monoMsNow
         return some ({
           arm, status := "OK", numMatchings := cands.size, alignmentComplete := effComplete,
           rawIffAstNodes := rawSz, targetAstNodes := targetSz,
-          provedNegT, inDomain, hasConcreteWitness, refuteStatus?, refuteWitness?, certKind?, certTheorem?,
+          provedNegT, negative, certificates, hasConcreteWitness, refuteStatus?, refuteWitness?, certKind?, certTheorem?,
           targetStmt? := some targetPp, setupMs, armMs := t1 - t0
         } : ExpBArmResult)
 
@@ -194,7 +212,7 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
               let hL ← mkAppM ``And.left #[hBr]
               mkLambdaFVars #[hBr] (mkApp prfNegPre hL)
             brSolved? := some {
-              rawBranch := rawBr, prfNegBr, usedSpec, inDomain := true,
+              rawBranch := rawBr, prfNegBr, usedSpec, sep := .premise, assignments := wAssigns,
               hasConcreteWitness := !wAssigns.isEmpty,
               detail := s!"m{idx}:premise:{wLbl}"
             }
@@ -203,10 +221,9 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
             let prfNegBr ← withLocalDeclD `_hBr rawBrEff fun hBr => do
               let hR ← mkAppM ``And.right #[hBr]
               mkLambdaFVars #[hBr] (mkApp prfNegConc hR)
-            let okDom ← verifyWitnessSatisfiesCandPre cand wbVals
-            let domTag := if okDom then "in_domain" else "off_domain"
+            let (_,domTag) ← verifyWitnessSatisfiesCandPreDetailed cand wbVals
             brSolved? := some {
-              rawBranch := rawBr, prfNegBr, usedSpec, inDomain := okDom,
+              rawBranch := rawBr, prfNegBr, usedSpec, sep := separationOfTag domTag, assignments := wAssigns,
               hasConcreteWitness := !wAssigns.isEmpty,
               detail := s!"m{idx}:conclusion({domTag}):{wLbl}"
             }
@@ -220,7 +237,8 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
             break
 
         let mut provedNegT := false
-        let mut inDomain := false
+        let mut negative : NegativeTrace := {}
+        let mut certificates := #[]
         let mut hasConcreteWitness := false
         let mut refuteStatus? : Option String := none
         let mut refuteWitness? : Option String := none
@@ -238,9 +256,14 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
             let negGoal := mkApp (Lean.mkConst ``Not) expectedTarget
             if let some kc ← mkKernelCert "exp_b_split_neg_target" negGoal prfNegTarget then
               provedNegT := true
-              inDomain := solvedBranches.all (·.inDomain)
               hasConcreteWitness := solvedBranches.all (·.hasConcreteWitness)
-              refuteStatus? := some (if inDomain then "REFUTED_IN_DOMAIN" else "REFUTED_OFF_DOMAIN")
+              let sep := summarizeSeparation (solvedBranches.map (·.sep))
+              negative := {
+                refutedTarget := true, inDomainSepStatus := some sep,
+                universeSpecialized := anySpec, winningPath := #["split"], liftKind := some "or_elim",
+                concreteWitness? := if hasConcreteWitness then some (solvedBranches.flatMap (·.assignments)) else none }
+              certificates := #[kc]
+              refuteStatus? := some (legacyStatus sep)
               refuteWitness? := some (String.intercalate " ; " details.toList)
               certKind? := some kc.certKind
               certTheorem? := some kc.theoremType
@@ -248,26 +271,33 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
         return some ({
           arm, status := "OK", numMatchings := cands.size, alignmentComplete := effComplete,
           rawIffAstNodes := rawSz, targetAstNodes := targetSz,
-          provedNegT, inDomain, hasConcreteWitness, refuteStatus?, refuteWitness?, certKind?, certTheorem?,
+          provedNegT, negative, certificates, hasConcreteWitness, refuteStatus?, refuteWitness?, certKind?, certTheorem?,
           targetStmt? := some targetPp, branchDetails := details, setupMs, armMs := t1 - t0
         } : ExpBArmResult)
 
-      else if arm == "residual" then
-        IO.println s!"@@ARM_START {sampleId} residual"
+      else if arm == "residual" || arm == "logical" then
+        IO.println s!"@@ARM_START {sampleId} {arm}"
         (← IO.getStdout).flush
         let t0 ← IO.monoMsNow
-        let exact? ← buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz
+        let build := if arm == "logical" then buildExactLogicalResidual else buildExactContractResidual
+        let exact? ← build s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz
         let t1 ← IO.monoMsNow
         match exact? with
         | some (rr, _rExpr, _suffPrf) =>
+          unless checkResidualExactnessInvariant rr do throwError "invalid exact reduction"
+          let some cert := rr.exactTargetCert | throwError "missing exact certificate"
+          let some claim := cert.theoremExpr | throwError "missing claim"
+          let target := claim.getArg! 1
+          let targetPp := toString (← ppExpr target)
+          let targetSz := resAstSize target
           let provedNegT := rr.exactRefuteCert.isSome
-          let inDomain := rr.refuted
-          let hasConcreteWitness := provedNegT && !rr.refuteAssignments.isEmpty
+          let hasConcreteWitness := rr.negative.concreteWitness?.isSome
+          let certificates := #[rr.exactTargetCert,rr.sufficiencyCert,rr.exactProveCert,rr.exactRefuteCert].filterMap id
           return some ({
             arm, status := "OK", numMatchings := cands.size, alignmentComplete := effComplete,
             rawIffAstNodes := rawSz, targetAstNodes := targetSz,
             residualAstNodes? := rr.residualAstNodes,
-            provedNegT, inDomain, hasConcreteWitness,
+            provedNegT, negative := rr.negative, hasConcreteWitness, certificates, provedTarget := rr.exactProveCert.isSome,
             allBranchesWitnessed := rr.allBranchesWitnessed,
             refuteStatus? := rr.refuteStatus,
             refuteSource? := rr.refuteSource,

@@ -260,8 +260,36 @@ def buildBranchToRawIff (_s1Raw _s2Raw h1Canon h2Canon : Expr) (cand : AlignedCa
       let rawPrf ← mkIffTrans s1ToC1 tailIff
       return some (← mkLambdaFVars #[hBr] rawPrf)
 
+theorem res_false_of_neg {A : Prop} (h : ¬ A) : A ↔ False :=
+  ⟨h, False.elim⟩
+
+/-- A fully refuted family has a proof of ¬target. A True branch discharges the
+    disjunction even if the other branches are unresolved. -/
+def terminalOr? (items : Array ExactBranchData) : MetaM (Option (Expr × Expr × Expr)) := do
+  if items.isEmpty then return none
+  if items.all (·.refutePrf?.isSome) then
+    let (target, neg) ← mkOrElimArray (items.map fun x => (x.rawBranch,x.refutePrf?.get!)) (mkConst ``False)
+    let equiv ← mkAppM ``res_false_of_neg #[neg]
+    return some (target,mkConst ``False,equiv)
+  unless items.any (fun x => x.rBranch.isConstOf ``True && x.refutePrf?.isNone) do return none
+  let mut goal := items.back!.rawBranch
+  let mut proof : Option Expr := none
+  for j in [0:items.size] do
+    let x := items[items.size-1-j]!
+    let hit := x.rBranch.isConstOf ``True && x.refutePrf?.isNone
+    if hit then
+      let h ← mkAppM ``Iff.mpr #[x.brEqv,mkConst ``True.intro]
+      proof ← if j == 0 then pure (some h)
+        else some <$> mkAppOptM ``Or.inl #[some x.rawBranch,some goal,some h]
+    else if let some h := proof then
+      proof := some (← mkAppOptM ``Or.inr #[some x.rawBranch,some goal,some h])
+    if j > 0 then goal := mkOrExpr x.rawBranch goal
+  let some h := proof | return none
+  return some (goal,mkConst ``True,← mkAppM ``res_true_iff_of_true #[goal,h])
+
 private partial def assemblePrunedOr (items : Array ExactBranchData) (allSurvivors : Array ExactBranchData) :
     MetaM (Expr × Expr × Expr) := do
+  if let some t ← terminalOr? items then return t
   if _h : items.size = 1 then
     let b := items[0]!
     return (b.rawBranch, b.rBranch, b.brEqv)
@@ -318,7 +346,7 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
       ops := ops ++ b.ops
 
   let rSize := resAstSize rExpr
-  if !hasEliminationRule ops || !allExactRules ops || rExpr.isConstOf ``True || rSize >= sizeCap then
+  if (!hasEliminationRule ops && !rExpr.isConstOf ``True) || !allExactRules ops || rSize >= sizeCap then
     return none
 
   let rawIff := mkIffExpr s1Raw s2Raw
@@ -332,25 +360,42 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
   let some suffCert ← mkKernelCert suffCertKind suffGoal suffPrf | return none
   let enablePass2Res ← pass2EntryEnabled "LEANDIFF_PASS2_RESIDUAL" true
   let enableRecRes ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RECURSIVE" true
-  let enableRawFb ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RAW_FALLBACK" true
+  let enableRawFb ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RAW_FALLBACK" false
   let enableDefRec ← pass2EntryEnabled "LEANDIFF_DEF_RECONSTRUCT" true
   let enableDomRes ← pass2EntryEnabled "LEANDIFF_DOMAIN_RESEARCH" true
-  let (isRefuted, refStatus?, refSource?, domCheck?, refWit?, refAssigns, allBrWit, exactRefCert?, refDetails) ←
+  let mut proved : Option KernelCert := none
+  if rExpr.isConstOf ``True then
+    proved ← mkKernelCert "exact_true_branch" targetExpr (← mkAppM ``Iff.mp #[exactPrf,mkConst ``True.intro])
+    if proved.isNone then throwError "failed inject True disjunct"
+  let solve : TermElabM RefutationResult := do
+    if proved.isSome then return {}
+    if cleanDatas.all (·.refutePrf?.isSome) then
+      let h ← withLocalDeclD `_t targetExpr fun t => do
+        mkLambdaFVars #[t] (← mkAppM ``Iff.mp #[targetIffR,t])
+      let some kc ← mkKernelCert "exact_all_branches" (mkNot targetExpr) h
+        | throwError "failed all-dead assembly"
+      let reasons := cleanDatas.map fun x => x.pruneReason?.getD "pruned_logical"
+      let sep := summarizeSeparation <| reasons.map fun tag =>
+        if tag == "pruned_premise" then .premise else if tag == "pruned_conclusion_in_domain" then .sharedConclusion else .disjunctive
+      let assignments := cleanDatas.flatMap (·.pruneAssignments)
+      let trace : NegativeTrace := {
+        refutedTarget := true, inDomainSepStatus := some sep,
+        winningPath := reasons, liftKind := some "or_elim",
+        concreteWitness? := if cleanDatas.all (fun x => x.pruneComplete && !x.pruneAssignments.isEmpty) then some assignments else none}
+      return { trace, cert := some kc, assignments, details := reasons, check := some sep.toCode }
     if targetKind == .contract && enableRecRes then
-      certifyExactContractRefutationRecursive cleanDatas rExpr targetExpr exactPrf enablePass2Res enableRawFb enableDefRec enableDomRes
-    else
-      let (hasExactRef, rWit?, rAssigns, wbVals, rCert?) ←
-        certifyExactRefutation rExpr targetExpr exactPrf enablePass2Res
-      if hasExactRef && rCert?.isSome then
-        if targetKind == .contract then
-          if ← isContractRefutationInDomain cleanDatas wbVals then
-            pure (true, some "REFUTED_IN_DOMAIN", some "residual_monolithic", some "verified_shared", rWit?, rAssigns, !rAssigns.isEmpty, rCert?, #[s!"residual_monolithic:{rWit?.getD ""}"])
-          else
-            pure (false, some "REFUTED_OFF_DOMAIN", some "residual_monolithic", some "unproved", rWit?, rAssigns, !rAssigns.isEmpty, rCert?, #[s!"residual_monolithic(off_domain):{rWit?.getD ""}"])
-        else
-          pure (true, some "REFUTED_IN_DOMAIN", some "residual_monolithic", some "verified_shared", rWit?, rAssigns, !rAssigns.isEmpty, rCert?, #[s!"residual_monolithic:{rWit?.getD ""}"])
-      else
-        pure (false, none, none, none, none, #[], false, none, #[])
+      return ← certifyExactContractRefutationRecursive cleanDatas targetExpr enablePass2Res enableRawFb enableDefRec enableDomRes
+    let (_,wit,assigns,wbVals,some kc) ← certifyExactRefutation rExpr targetExpr exactPrf enablePass2Res
+      | return {}
+    let dom ← if targetKind == .contract then isContractRefutationInDomain cleanDatas wbVals else pure true
+    let sep := if dom then SeparationStatus.disjunctive else .unverified
+    let trace : NegativeTrace := {
+      refutedTarget := true, inDomainSepStatus := some sep
+      concreteWitness? := if assigns.isEmpty then none else some assigns
+      universeSpecialized := kc.theoremExpr.any (fun n => n != mkNot targetExpr && n == groundLevelParamsToZero (mkNot targetExpr))
+      winningPath := #["residual_monolithic"], liftKind := some "residual_iff" }
+    return {trace, cert := some kc, check := some sep.toCode, label := wit, assignments := assigns}
+  let result ← solve
   let beqPair? ← extractBeqTheoremPair? rExpr
   let rr : ResidualReduction := {
     status := .reduced
@@ -363,15 +408,16 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
     opsApplied := traceToCodes ops
     sufficiencyCert := some suffCert
     exactTargetCert := some exactCert
-    refuted := isRefuted
-    refuteStatus := refStatus?
-    refuteSource := refSource?
-    domainCheck := domCheck?
-    refuteDetails := refDetails
-    allBranchesWitnessed := allBrWit
-    refuteWitness := refWit?
-    refuteAssignments := refAssigns
-    exactRefuteCert := exactRefCert?
+    negative := result.trace
+    exactProveCert := proved
+    refuteStatus := result.trace.inDomainSepStatus.map legacyStatus
+    refuteSource := if result.cert.isSome then some (String.intercalate "+" result.trace.winningPath.toList) else none
+    domainCheck := result.check
+    refuteDetails := result.details
+    allBranchesWitnessed := result.trace.concreteWitness?.isSome
+    refuteWitness := result.label
+    refuteAssignments := result.assignments
+    exactRefuteCert := result.cert
     beqLhsStmt := beqPair?.map (·.1)
     beqRhsStmt := beqPair?.map (·.2)
   }
@@ -397,19 +443,23 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
 
     let mut refutePrf? : Option Expr := none
     let mut pruneReason? : Option String := none
+    let mut pruneAssignments : Array BindingAssignment := #[]
+    let mut pruneComplete := false
     if cands.size > 1 && cands.size <= 8 then
       -- Premise-component (`preIff`) refutation is explicitly exempt from `pre1 ∧ pre2` verification
       -- because any witness separating `Pre₁ ↔ Pre₂` falsifies `Pre₁ ∧ Pre₂`.
-      if let some (_, negPre) ← tryRefuteStatementCert preIff then
+      if let some (_, asign, preVals, negPre) ← tryRefuteStatementCertDetailed preIff then
         let prfNegBr ← withLocalDeclD `_hBr rawBr fun hBr => do
           let hL ← mkAppM ``And.left #[hBr]
           mkLambdaFVars #[hBr] (mkApp negPre hL)
         if ← verifySubgoalProof (mkApp (Lean.mkConst ``Not) rawBr) prfNegBr then
           refutePrf? := some prfNegBr
           pruneReason? := some "pruned_premise"
+          pruneAssignments := asign
+          pruneComplete := preVals.size == cand.sharedBinders.size
       if refutePrf?.isNone then
         -- Conclusion-component (`concIff`) pruning requires the existing witness to satisfy `cand.pre1 ∧ cand.pre2`.
-        if let some (_, _, concWbVals, negConc) ← tryRefuteStatementCertDetailed concIff then
+        if let some (_, asign, concWbVals, negConc) ← tryRefuteStatementCertDetailed concIff then
           if ← verifyWitnessSatisfiesCandPre cand concWbVals then
             let prfNegBr ← withLocalDeclD `_hBr rawBr fun hBr => do
               let hR ← mkAppM ``And.right #[hBr]
@@ -417,6 +467,8 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
             if ← verifySubgoalProof (mkApp (Lean.mkConst ``Not) rawBr) prfNegBr then
               refutePrf? := some prfNegBr
               pruneReason? := some "pruned_conclusion_in_domain"
+              pruneAssignments := asign
+              pruneComplete := concWbVals.size == cand.sharedBinders.size
 
     let (rPre, hPreEqv, opsPre) ← withBindersOnlyLCtx cand.sharedBinders
       (simplifyUniversallyQuantifiedIff cand.sharedBinders cand.pre1 cand.pre2)
@@ -437,7 +489,7 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
         pure (mkAndExpr rPre rConc, hComb, (opsPre ++ opsConc).push .rAndCongr)
     branchDatas := branchDatas.push {
       rawBranch := rawBr, rawToTarget := rawToTarget, rBranch := rBr,
-      brEqv := brEqv, ops := opsBr, refutePrf? := refutePrf?, pruneReason? := pruneReason?,
+      brEqv := brEqv, ops := opsBr, refutePrf? := refutePrf?, pruneReason? := pruneReason?, pruneAssignments, pruneComplete,
       cand? := some cand,
       hasPreComponent := !rPre.isConstOf ``True,
       hasConcComponent := !rConc.isConstOf ``True,
@@ -449,10 +501,7 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
       hConcEqv? := some hConcEqv
     }
 
-  let anyAlive := branchDatas.any (·.refutePrf?.isNone)
-  let cleanDatas :=
-    if anyAlive then branchDatas
-    else branchDatas.map fun b => { b with refutePrf? := none }
+  let cleanDatas := branchDatas
 
   let orPairs := cleanDatas.map fun b => (b.rawBranch, b.rawToTarget)
   let (targetCon, targetToRaw) ← mkOrElimArray orPairs rawIff
@@ -464,7 +513,7 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     "residual_exact_contract" "residual_suff_exact_contract"
 
 /-- Try building an `EXACT` residual against `Target_log` (pointwise equivalence disjunction). -/
-private def buildExactLogicalResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
+def buildExactLogicalResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     (cands : Array AlignedCandidate) (allComplete : Bool) (sizeCap rawSz : Nat) :
     TermElabM (Option (ResidualReduction × Expr × Expr)) := do
   if !allComplete || cands.isEmpty then
@@ -579,10 +628,7 @@ private def buildExactLogicalResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
       brEqv := brEqv, ops := opsBr, refutePrf? := refutePrf?
     }
 
-  let anyAlive := branchDatas.any (·.refutePrf?.isNone)
-  let cleanDatas :=
-    if anyAlive then branchDatas
-    else branchDatas.map fun b => { b with refutePrf? := none }
+  let cleanDatas := branchDatas
 
   let orPairs := cleanDatas.map fun b => (b.rawBranch, b.rawToTarget)
   let (targetLog, targetToRaw) ← mkOrElimArray orPairs rawIff
@@ -601,6 +647,8 @@ private def buildExactResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
   let log? ← buildExactLogicalResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz
   match con?, log? with
   | some c, some l =>
+    if c.1.exactProveCert.isSome then return some c
+    if l.1.exactProveCert.isSome && !c.1.refuted then return some l
     if c.1.refuted && !l.1.refuted then return some c
     if l.1.refuted && !c.1.refuted then return some l
     let cSz := c.1.residualAstNodes.getD rawSz

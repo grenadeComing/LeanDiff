@@ -140,7 +140,7 @@ private def verifyWitnessSatisfiesBindersPreDetailed (sharedBinders : Array Expr
       return some (false, "unproved")
   return res?.getD (false, "unproved")
 
-private def verifyWitnessSatisfiesCandPreDetailed (cand : AlignedCandidate) (wbVals : Array WitnessBinderVal) :
+def verifyWitnessSatisfiesCandPreDetailed (cand : AlignedCandidate) (wbVals : Array WitnessBinderVal) :
     TermElabM (Bool × String) := do
   if cand.pre1.isConstOf ``True && cand.pre2.isConstOf ``True then
     return (true, "verified_shared")
@@ -187,13 +187,14 @@ private structure ExactBranchRefute where
   rawBranch   : Expr
   prfNegRaw   : Expr
   usedSpec    : Bool
-  inDomain    : Bool
+  separation  : SeparationStatus
   domainTag   : String
   wLbl        : String
   wAssigns    : Array BindingAssignment
   wbVals      : Array WitnessBinderVal
   source      : String
-  usedRawFb   : Bool := false
+  liftKind    : String := "raw_component"
+  deriving Inhabited
 
 /-- Lift `prfNegSub` (of type `¬rPre` or `¬rConc`) through `hSubEqv : rawSub ↔ rSub` to `¬(rawPre ∧ rawConc)`. -/
 private def liftReducedCompNegToRawBranch (rawBranch hSubEqv prfNegSub : Expr) (isLeft : Bool) (usedSpec : Bool) :
@@ -232,27 +233,66 @@ private def assembleNegTargetConCert (branchRefutes : Array ExactBranchRefute) (
     let negGoal := mkApp (Lean.mkConst ``Not) expectedTarget
     mkKernelCert certKind negGoal prfNegTarget
 
-/-- Lift single-survivor reduced component refutation directly via `exactPrf : rExpr ↔ targetExpr`. -/
-private def liftSingleSurvivorReducedRefutation (rExpr targetExpr exactPrf prfNegComp : Expr)
-    (hasPre hasConc isLeft usedSpec : Bool) : TermElabM (Option KernelCert) :=
-  safeTry do
-    let targetEff := if usedSpec then groundLevelParamsToZero targetExpr else targetExpr
-    let exactPrfEff := if usedSpec then groundLevelParamsToZero exactPrf else exactPrf
-    let negTargetGoal := mkApp (Lean.mkConst ``Not) targetEff
-    let negTargetPrf ← withLocalDeclD `_hT targetEff fun hT => do
-      let hR ← mkAppM ``Iff.mpr #[exactPrfEff, hT]
-      let hSub ←
-        if hasPre && hasConc then
-          mkAppM (if isLeft then ``And.left else ``And.right) #[hR]
-        else
-          pure hR
-      mkLambdaFVars #[hT] (mkApp prfNegComp hSub)
-    let _ := rExpr
-    mkKernelCert "residual_refuted_exact_target" negTargetGoal negTargetPrf
+def separationOfTag : String → SeparationStatus
+  | "premise_separation" => .premise
+  | "verified_shared" => .sharedConclusion
+  | "proved_outside" => .offDomain
+  | _ => .unverified
+
+def summarizeSeparation (xs : Array SeparationStatus) : SeparationStatus :=
+  if xs.isEmpty || xs.contains .unverified then .unverified
+  else if xs.contains .offDomain then .offDomain
+  else if xs.all (· == .premise) then .premise
+  else if xs.all (· == .sharedConclusion) then .sharedConclusion
+  else .disjunctive
+
+def legacyStatus (st : SeparationStatus) : String :=
+  if st.certified then "REFUTED_IN_DOMAIN"
+  else if st == .offDomain then "REFUTED_OFF_DOMAIN" else "REFUTED_DOMAIN_UNVERIFIED"
+
+structure RefutationResult where
+  trace : NegativeTrace := {}
+  cert : Option KernelCert := none
+  check : Option String := none
+  details : Array String := #[]
+  assignments : Array BindingAssignment := #[]
+  label : Option String := none
+  deriving Inhabited
+
+/-- Specialize exactly the original telescope, including dependent instances. In
+    particular a shorter residual witness is not a witness for every omitted binder. -/
+def pointAt? (goal : Expr) (vals : Array WitnessBinderVal) (specialized : Bool) :
+    TermElabM (Option Expr) := safeTry do
+  let mut g := if specialized then groundLevelParamsToZero goal else goal
+  for v in vals do
+    if !g.isForall || v.val.hasFVar || v.val.hasLooseBVars || v.val.hasMVar then return none
+    unless ← safeDefEq g.bindingDomain! (← inferType v.val) do return none
+    g := g.bindingBody!.instantiate1 v.val
+  if g.hasFVar || g.hasLooseBVars || g.hasMVar then return none
+  return some g
+
+/-- For a transformed conclusion a global Iff does not transport particular points.
+    Re-check the disagreement at the original point before classifying the witness. -/
+def checkConclusionPoint (b : ExactBranchData) (vals : Array WitnessBinderVal)
+    (spec reduced : Bool) : TermElabM (Bool × String × Bool) := do
+  let some c := b.cand? | return (false,"unproved",false)
+  let trivialDom := c.pre1.isConstOf ``True && c.pre2.isConstOf ``True
+  let unknown := if trivialDom then (true,"verified_shared",false) else (false,"incomplete_assignment",false)
+  if vals.size != c.sharedBinders.size then return unknown
+  let some raw := b.rawConcExpr? | return unknown
+  let some k ← pointAt? raw vals spec | return unknown
+  if reduced && b.rConcExpr? != some raw then
+    if (← proveClosedPropInKernel (mkNot k)).isNone then return unknown
+  if trivialDom then return (true,"verified_shared",true)
+  let g ← mkForallFVars c.sharedBinders (mkAndExpr c.pre1 c.pre2)
+  let some pre ← pointAt? g vals spec | return unknown
+  if (← proveClosedPropInKernel pre).isSome then return (true,"verified_shared",true)
+  if (← proveClosedPropInKernel (mkNot pre)).isSome then return (false,"proved_outside",true)
+  return (false,"unproved",true)
 
 /-- Try to refute one surviving contract branch `b` recursively (reduced pre → raw pre fallback → reduced conc → raw conc fallback → P0 definitional reconstruction → P1 domain-constrained re-search),
     enforcing strict domain validity (`pre1 ∧ pre2`) on conclusion refutations. -/
-private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
+private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranchData) (idx : Nat)
     (enablePass2 : Bool) (enableRawFallback : Bool)
     (enableDefReconstruct : Bool := false) (enableDomainResearch : Bool := false) :
     TermElabM (Option ExactBranchRefute) := do
@@ -261,8 +301,8 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
     let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
     return some {
       rawBranch := b.rawBranch, prfNegRaw := prf, usedSpec := false,
-      inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
-      source := prReason, usedRawFb := false
+      separation := separationOfTag dTag, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := b.pruneAssignments, wbVals := #[],
+      source := prReason, liftKind := "branch_prune"
     }
 
   -- 1. Reduced premise component `rPre` (premise separation is always in-domain)
@@ -271,10 +311,16 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
       if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRPre) ←
           tryRefuteStatementWithSpecDetailed rPre (enablePass2 := enablePass2) then
         if let some prfNegRaw ← liftReducedCompNegToRawBranch b.rawBranch hPreEqv prfNegRPre true usedSpec then
+          let pointOK ← safeTryBool do
+            let some raw := b.rawPreExpr? | return false
+            if raw == rPre then return true
+            if wbVals.isEmpty || !b.cand?.any (·.sharedBinders.size == wbVals.size) then return false
+            let some p ← pointAt? raw wbVals usedSpec | return false
+            return (← proveClosedPropInKernel (mkNot p)).isSome
           return some {
-            rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := true,
+            rawBranch := b.rawBranch, prfNegRaw, usedSpec, separation := .premise,
             domainTag := "premise_separation",
-            wLbl, wAssigns, wbVals, source := "residual_pre", usedRawFb := false
+            wLbl, wAssigns := if pointOK then wAssigns else #[], wbVals, source := "residual_pre", liftKind := "component_iff"
           }
 
   -- 2. Original premise component fallback `rawPre` (only if reduced premise changed it)
@@ -282,16 +328,17 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
     if let some rawPre := b.rawPreExpr? then
       let differs := match b.rPreExpr? with | some rp => rp != rawPre | none => true
       if differs then
+        tried.set true
         if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawPre) ←
             tryRefuteStatementWithSpecDetailed rawPre (enablePass2 := enablePass2) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawPre true usedSpec then
             return some {
-              rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := true,
+              rawBranch := b.rawBranch, prfNegRaw, usedSpec, separation := .premise,
               domainTag := "premise_separation",
-              wLbl, wAssigns, wbVals, source := "raw_pre_fallback", usedRawFb := true
+              wLbl, wAssigns, wbVals, source := "raw_pre_fallback"
             }
 
-  let mut bestOffDomain? : Option ExactBranchRefute := none
+  let mut pendingConclusion? : Option ExactBranchRefute := none
 
   -- 3. Reduced conclusion component `rConc` (requires `pre1 ∧ pre2` for in-domain)
   if b.hasConcComponent then
@@ -299,50 +346,47 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
       if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRConc) ←
           tryRefuteStatementWithSpecDetailed rConc (enablePass2 := enablePass2) then
         if let some prfNegRaw ← liftReducedCompNegToRawBranch b.rawBranch hConcEqv prfNegRConc false usedSpec then
-          let (okDom, domTag) ← match b.cand? with
-            | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
-            | none => pure (false, "unproved")
+          let (okDom, domTag, pointOK) ← checkConclusionPoint b wbVals usedSpec true
           let recRes : ExactBranchRefute := {
-            rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := okDom,
+            rawBranch := b.rawBranch, prfNegRaw, usedSpec, separation := separationOfTag domTag,
             domainTag := domTag,
-            wLbl, wAssigns, wbVals, source := "residual_conc", usedRawFb := false
+            wLbl, wAssigns := if pointOK then wAssigns else #[], wbVals, source := "residual_conc", liftKind := "component_iff"
           }
           if okDom then
             return some recRes
           else
-            bestOffDomain? := some recRes
+            pendingConclusion? := some recRes
 
   -- 4. Original conclusion component fallback `rawConc` (only if reduced conclusion changed it)
   if enableRawFallback && b.hasConcComponent then
     if let some rawConc := b.rawConcExpr? then
       let differs := match b.rConcExpr? with | some rc => rc != rawConc | none => true
       if differs then
+        tried.set true
         if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawConc) ←
             tryRefuteStatementWithSpecDetailed rawConc (enablePass2 := enablePass2) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawConc false usedSpec then
-            let (okDom, domTag) ← match b.cand? with
-              | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
-              | none => pure (false, "unproved")
+            let (okDom, domTag, pointOK) ← checkConclusionPoint b wbVals usedSpec false
             let recRes : ExactBranchRefute := {
-              rawBranch := b.rawBranch, prfNegRaw, usedSpec, inDomain := okDom,
+              rawBranch := b.rawBranch, prfNegRaw, usedSpec, separation := separationOfTag domTag,
               domainTag := domTag,
-              wLbl, wAssigns, wbVals, source := "raw_conc_fallback", usedRawFb := true
+              wLbl, wAssigns := if pointOK then wAssigns else #[], wbVals, source := "raw_conc_fallback"
             }
             if okDom then
               return some recRes
-            else if bestOffDomain?.isNone then
-              bestOffDomain? := some recRes
+            else if pendingConclusion?.isNone then
+              pendingConclusion? := some recRes
 
   -- 5. P0: Definitional witness reconstruction (no new non-definitional search)
   if enableDefReconstruct && b.hasConcComponent then
     if let (some cand, some rawConc) := (b.cand?, b.rawConcExpr?) then
-      let seedWb := match bestOffDomain? with | some off => off.wbVals | none => #[]
+      let seedWb := match pendingConclusion? with | some off => off.wbVals | none => #[]
       if let some rr ← tryReconstructConclusionWithDefs cand rawConc seedWb then
         if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch rr.prfNegComp false rr.usedSpec then
           return some {
-            rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, inDomain := true,
+            rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, separation := separationOfTag rr.domainTag,
             domainTag := rr.domainTag, wLbl := rr.wLbl, wAssigns := rr.wAssigns,
-            wbVals := rr.wbVals, source := rr.source, usedRawFb := true
+            wbVals := rr.wbVals, source := rr.source
           }
 
   -- 6. P1: Domain-constrained re-search (P1a definitional premise, P1b shared-domain conclusion `G_π`)
@@ -352,243 +396,62 @@ private def refuteContractBranchRecursive (b : ExactBranchData) (idx : Nat)
         if let some rr ← tryDomainResearchPremise cand rawPre enablePass2 then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch rr.prfNegComp true rr.usedSpec then
             return some {
-              rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, inDomain := true,
+              rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, separation := separationOfTag rr.domainTag,
               domainTag := rr.domainTag, wLbl := rr.wLbl, wAssigns := rr.wAssigns,
-              wbVals := rr.wbVals, source := rr.source, usedRawFb := true
+              wbVals := rr.wbVals, source := rr.source
             }
     if b.hasConcComponent then
       if let (some cand, some rawConc) := (b.cand?, b.rawConcExpr?) then
-        if let some rr ← tryDomainResearchConclusion cand rawConc enablePass2 (requireDefs := bestOffDomain?.isNone) then
+        if let some rr ← tryDomainResearchConclusion cand rawConc enablePass2 (requireDefs := pendingConclusion?.isNone) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch rr.prfNegComp false rr.usedSpec then
             return some {
-              rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, inDomain := true,
+              rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, separation := separationOfTag rr.domainTag,
               domainTag := rr.domainTag, wLbl := rr.wLbl, wAssigns := rr.wAssigns,
-              wbVals := rr.wbVals, source := rr.source, usedRawFb := true
+              wbVals := rr.wbVals, source := rr.source
             }
 
-  return bestOffDomain?
+  return pendingConclusion?
 
-/-- Recursive contract-residual refuter with exact `R ↔ T` lifting (single-survivor) and
-    multi-matching `Or.elim` disjunction refutation plus optional original-component fallback,
-    P0 definitional reconstruction, and P1 domain-constrained re-search. -/
+/-- One proof assembly path for one or many alignments. Each branch carries an actual
+    proof of its negation. Do not infer the winning algorithm from its lift operation. -/
 def certifyExactContractRefutationRecursive
-    (cleanDatas : Array ExactBranchData) (rExpr targetExpr exactPrf : Expr)
-    (enablePass2 : Bool) (enableRawFallback : Bool)
-    (enableDefReconstruct : Bool := false) (enableDomainResearch : Bool := false) :
-    TermElabM (Bool × Option String × Option String × Option String × Option String × Array BindingAssignment × Bool × Option KernelCert × Array String) := do
-  let survivors := cleanDatas.filter (·.refutePrf?.isNone)
-  if survivors.isEmpty then
-    return (false, none, none, none, none, #[], false, none, #[])
-
-  -- Fast path: single surviving branch (most common: `rPre`, `rConc`, or `rPre ∧ rConc`).
-  -- Reduced components lift directly through `exactPrf : rExpr ↔ targetExpr`; raw fallbacks lift via `cleanDatas`.
-  if survivors.size == 1 then
-    let mut survIdx : Nat := 0
-    let mut prunedDetails : Array String := #[]
-    for idx in [0:cleanDatas.size] do
-      let bd := cleanDatas[idx]!
-      if bd.refutePrf?.isSome then
-        let prReason := bd.pruneReason?.getD "pruned_in_domain"
-        let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
-        prunedDetails := prunedDetails.push s!"m{idx}:{prReason}({dTag})"
-      else
-        survIdx := idx
-    let b := survivors[0]!
-    let mut bestOff? : Option (String × String × String × Array BindingAssignment × Array WitnessBinderVal × KernelCert × Array String) := none
-
-    -- 1. Reduced premise `rPre` via `R ↔ T`
-    if b.hasPreComponent then
-      if let some rPre := b.rPreExpr? then
-        if let some (_, usedSpec, wLbl, wAssigns, _wbVals, prfNegRPre) ←
-            tryRefuteStatementWithSpecDetailed rPre (enablePass2 := enablePass2) then
-          if let some kc ← liftSingleSurvivorReducedRefutation rExpr targetExpr exactPrf prfNegRPre
-              b.hasPreComponent b.hasConcComponent true usedSpec then
-            if let some srcs := extractPass2SourcesFromLabel wLbl then
-              recordPass2CertVerified srcs
-            let dets := prunedDetails.push s!"m{survIdx}:residual_pre(premise_separation):{wLbl}"
-            return (true, some "REFUTED_IN_DOMAIN", some "residual_pre", some "premise_separation",
-              some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
-          else if (extractPass2SourcesFromLabel wLbl).isSome then
-            recordPass2CertLiftFailure
-
-    -- 2. Original premise fallback `rawPre`
-    if enableRawFallback && b.hasPreComponent then
-      if let some rawPre := b.rawPreExpr? then
-        let differs := match b.rPreExpr? with | some rp => rp != rawPre | none => true
-        if differs then
-          if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawPre) ←
-              tryRefuteStatementWithSpecDetailed rawPre (enablePass2 := enablePass2) then
-            if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawPre true usedSpec then
-              let mut allBr : Array ExactBranchRefute := #[]
-              for idx in [0:cleanDatas.size] do
-                let bd := cleanDatas[idx]!
-                if let some dp := bd.refutePrf? then
-                  let prReason := bd.pruneReason?.getD "pruned_in_domain"
-                  let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
-                  allBr := allBr.push {
-                    rawBranch := bd.rawBranch, prfNegRaw := dp, usedSpec := false,
-                    inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
-                    source := prReason, usedRawFb := false
-                  }
-                else
-                  allBr := allBr.push {
-                    rawBranch := bd.rawBranch, prfNegRaw, usedSpec, inDomain := true,
-                    domainTag := "premise_separation",
-                    wLbl, wAssigns, wbVals, source := "raw_pre_fallback", usedRawFb := true
-                  }
-              if let some kc ← assembleNegTargetConCert allBr targetExpr "residual_refuted_raw_fallback" then
-                if let some srcs := extractPass2SourcesFromLabel wLbl then
-                  recordPass2CertVerified srcs
-                let dets := prunedDetails.push s!"m{survIdx}:raw_pre_fallback(premise_separation):{wLbl}"
-                return (true, some "REFUTED_IN_DOMAIN", some "raw_pre_fallback", some "premise_separation",
-                  some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
-
-    -- 3. Reduced conclusion `rConc` via `R ↔ T` (strict domain check!)
-    if b.hasConcComponent then
-      if let some rConc := b.rConcExpr? then
-        if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRConc) ←
-            tryRefuteStatementWithSpecDetailed rConc (enablePass2 := enablePass2) then
-          if let some kc ← liftSingleSurvivorReducedRefutation rExpr targetExpr exactPrf prfNegRConc
-              b.hasPreComponent b.hasConcComponent false usedSpec then
-            let (okDom, domTag) ← match b.cand? with
-              | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
-              | none => pure (false, "unproved")
-            if let some srcs := extractPass2SourcesFromLabel wLbl then
-              recordPass2CertVerified srcs
-            let dets := prunedDetails.push s!"m{survIdx}:residual_conc({domTag}):{wLbl}"
-            if okDom then
-              return (true, some "REFUTED_IN_DOMAIN", some "residual_conc", some domTag,
-                some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
-            else
-              bestOff? := some ("residual_conc", domTag, wLbl, wAssigns, wbVals, kc, dets)
-          else if (extractPass2SourcesFromLabel wLbl).isSome then
-            recordPass2CertLiftFailure
-
-    -- 4. Original conclusion fallback `rawConc` (strict domain check!)
-    if enableRawFallback && b.hasConcComponent then
-      if let some rawConc := b.rawConcExpr? then
-        let differs := match b.rConcExpr? with | some rc => rc != rawConc | none => true
-        if differs then
-          if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawConc) ←
-              tryRefuteStatementWithSpecDetailed rawConc (enablePass2 := enablePass2) then
-            if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawConc false usedSpec then
-              let mut allBr : Array ExactBranchRefute := #[]
-              for idx in [0:cleanDatas.size] do
-                let bd := cleanDatas[idx]!
-                if let some dp := bd.refutePrf? then
-                  let prReason := bd.pruneReason?.getD "pruned_in_domain"
-                  let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
-                  allBr := allBr.push {
-                    rawBranch := bd.rawBranch, prfNegRaw := dp, usedSpec := false,
-                    inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
-                    source := prReason, usedRawFb := false
-                  }
-                else
-                  allBr := allBr.push {
-                    rawBranch := bd.rawBranch, prfNegRaw, usedSpec, inDomain := false,
-                    domainTag := "unproved",
-                    wLbl, wAssigns, wbVals, source := "raw_conc_fallback", usedRawFb := true
-                  }
-              if let some kc ← assembleNegTargetConCert allBr targetExpr "residual_refuted_raw_fallback" then
-                let (okDom, domTag) ← match b.cand? with
-                  | some c => verifyWitnessSatisfiesCandPreDetailed c wbVals
-                  | none => pure (false, "unproved")
-                if let some srcs := extractPass2SourcesFromLabel wLbl then
-                  recordPass2CertVerified srcs
-                let dets := prunedDetails.push s!"m{survIdx}:raw_conc_fallback({domTag}):{wLbl}"
-                if okDom then
-                  return (true, some "REFUTED_IN_DOMAIN", some "raw_conc_fallback", some domTag,
-                    some wLbl, wAssigns, !wAssigns.isEmpty, some kc, dets)
-                else if bestOff?.isNone then
-                  bestOff? := some ("raw_conc_fallback", domTag, wLbl, wAssigns, wbVals, kc, dets)
-
-    let liftReconstructedSingle (rr : ReconstructedRefutation) (certKind : String) :
-        TermElabM (Option (Bool × Option String × Option String × Option String × Option String × Array BindingAssignment × Bool × Option KernelCert × Array String)) := do
-      let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch rr.prfNegComp rr.isPremise rr.usedSpec
-        | return none
-      let mut allBr : Array ExactBranchRefute := #[]
-      for idx in [0:cleanDatas.size] do
-        let bd := cleanDatas[idx]!
-        if let some dp := bd.refutePrf? then
-          let prReason := bd.pruneReason?.getD "pruned_in_domain"
-          let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
-          allBr := allBr.push {
-            rawBranch := bd.rawBranch, prfNegRaw := dp, usedSpec := false,
-            inDomain := true, domainTag := dTag, wLbl := s!"m{idx}:{prReason}", wAssigns := #[], wbVals := #[],
-            source := prReason, usedRawFb := false
-          }
-        else
-          allBr := allBr.push {
-            rawBranch := bd.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, inDomain := true,
-            domainTag := rr.domainTag, wLbl := rr.wLbl, wAssigns := rr.wAssigns,
-            wbVals := rr.wbVals, source := rr.source, usedRawFb := true
-          }
-      let some kc ← assembleNegTargetConCert allBr targetExpr certKind | return none
-      let dets := prunedDetails.push s!"m{survIdx}:{rr.source}({rr.domainTag}):{rr.wLbl}"
-      return some (true, some "REFUTED_IN_DOMAIN", some rr.source, some rr.domainTag,
-        some rr.wLbl, rr.wAssigns, !rr.wAssigns.isEmpty, some kc, dets)
-
-    -- 5. P0: Definitional witness reconstruction (no new non-definitional search)
-    if enableDefReconstruct && b.hasConcComponent then
-      if let (some cand, some rawConc) := (b.cand?, b.rawConcExpr?) then
-        let seedWb := match bestOff? with | some (_, _, _, _, wb, _, _) => wb | none => #[]
-        if let some rr ← tryReconstructConclusionWithDefs cand rawConc seedWb then
-          if let some lifted ← liftReconstructedSingle rr "residual_refuted_reconstructed" then
-            return lifted
-
-    -- 6. P1: Domain-constrained re-search (P1a definitional premise, P1b shared-domain conclusion `G_π`)
-    if enableDomainResearch then
-      if b.hasPreComponent then
-        if let (some cand, some rawPre) := (b.cand?, b.rawPreExpr?) then
-          if let some rr ← tryDomainResearchPremise cand rawPre enablePass2 then
-            if let some lifted ← liftReconstructedSingle rr "residual_refuted_domain_research" then
-              return lifted
-      if b.hasConcComponent then
-        if let (some cand, some rawConc) := (b.cand?, b.rawConcExpr?) then
-          if let some rr ← tryDomainResearchConclusion cand rawConc enablePass2 (requireDefs := bestOff?.isNone) then
-            if let some lifted ← liftReconstructedSingle rr "residual_refuted_domain_research" then
-              return lifted
-
-    match bestOff? with
-    | some (src, domTag, wLbl, wAssigns, _wbVals, kc, details) =>
-      return (false, some "REFUTED_OFF_DOMAIN", some src, some domTag, some wLbl, wAssigns, !wAssigns.isEmpty, some kc, details)
-    | none =>
-      return (false, none, none, none, none, #[], false, none, prunedDetails.push s!"m{survIdx}:open")
-
-  -- Multi-survivor disjunction path: every branch must be refuted; in-domain iff EVERY branch is in-domain.
-  let mut allRefutes : Array ExactBranchRefute := #[]
-  let mut details : Array String := #[]
-  let mut allSolved := true
-  for idx in [0:cleanDatas.size] do
-    let bd := cleanDatas[idx]!
-    match ← refuteContractBranchRecursive bd idx enablePass2 enableRawFallback enableDefReconstruct enableDomainResearch with
-    | some br =>
-      allRefutes := allRefutes.push br
-      details := details.push s!"m{idx}:{br.source}({br.domainTag}):{br.wLbl}"
-    | none =>
-      details := details.push s!"m{idx}:open"
-      allSolved := false
-      break
-
-  if !allSolved || allRefutes.size != cleanDatas.size then
-    return (false, none, none, none, none, #[], false, none, details)
-
-  let usedAnyRawFb := allRefutes.any (·.usedRawFb)
-  let certKind := if usedAnyRawFb then "residual_refuted_raw_fallback" else "residual_refuted_exact_target"
-  let some kc ← assembleNegTargetConCert allRefutes targetExpr certKind
-    | return (false, none, none, none, none, #[], false, none, details)
-  let allInDomain := allRefutes.all (·.inDomain)
-  let allBrWitnessed := allRefutes.all fun br => !br.wAssigns.isEmpty || br.source.startsWith "pruned_"
-  let mut allAssigns : Array BindingAssignment := #[]
-  for br in allRefutes do
-    allAssigns := allAssigns ++ br.wAssigns
-    if let some srcs := extractPass2SourcesFromLabel br.wLbl then
-      recordPass2CertVerified srcs
-  let refStatus := if allInDomain then "REFUTED_IN_DOMAIN" else "REFUTED_OFF_DOMAIN"
-  let domSummary := if allInDomain then "multi_branch_verified" else "multi_branch_unverified"
-  let refSource := if usedAnyRawFb then "residual_disj_raw_fallback" else "residual_disj"
-  let refWit := String.intercalate " ; " details.toList
-  return (allInDomain, some refStatus, some refSource, some domSummary, some refWit, allAssigns, allBrWitnessed, some kc, details)
+    (branches : Array ExactBranchData) (target : Expr)
+    (pass2 fb reconstruct research : Bool) : TermElabM RefutationResult := do
+  let tried ← IO.mkRef false
+  let mut solved : Array ExactBranchRefute := #[]
+  let mut details := #[]
+  for idx in [0:branches.size] do
+    let some br ← refuteContractBranchRecursive tried branches[idx]! idx pass2 fb reconstruct research
+      | return { trace := { triedRawFallback := ← tried.get }, details := details.push s!"m{idx}:open" }
+    solved := solved.push br
+    details := details.push s!"m{idx}:{br.source}({br.domainTag}):{br.wLbl}"
+  let paths := solved.map (·.source)
+  let kind := if paths.any (fun s => s == "raw_pre_fallback" || s == "raw_conc_fallback") then
+      "residual_refuted_raw_fallback" else "residual_refuted_exact_target"
+  let some kc ← assembleNegTargetConCert solved target kind
+    | throwError "kernel rejected branch assembly"
+  let sep := summarizeSeparation (solved.map (·.separation))
+  let assigns := solved.flatMap (·.wAssigns)
+  let allConcrete := (solved.zip branches).all fun (br,b) =>
+    !br.wAssigns.isEmpty && b.cand?.any fun cand =>
+      if b.refutePrf?.isSome then b.pruneComplete
+      else br.wbVals.size == cand.sharedBinders.size &&
+        br.wbVals.all (fun x => !(x.val.hasFVar || x.val.hasLooseBVars || x.val.hasMVar))
+  for br in solved do
+    if let some srcs := extractPass2SourcesFromLabel br.wLbl then recordPass2CertVerified srcs
+  let neg : NegativeTrace := {
+    refutedTarget := true
+    inDomainSepStatus := some sep
+    concreteWitness? := if allConcrete then some assigns else none
+    universeSpecialized := solved.any (·.usedSpec)
+    triedRawFallback := ← tried.get
+    winningPath := paths
+    liftKind := some (if solved.size == 1 then solved[0]!.liftKind else "or_elim")
+  }
+  return {
+    trace := neg, cert := some kc, details, assignments := assigns,
+    label := some (String.intercalate " | " (solved.map (·.wLbl)).toList),
+    check := some (if solved.size == 1 then solved[0]!.domainTag else sep.toCode) }
 
 /-- Try symmetric refutation of `EXACT` `rExpr` (`⊢ ¬R`) and certify `⊢ ¬Target` via `exactPrf : R ↔ Target`. -/
 def certifyExactRefutation (rExpr targetExpr exactPrf : Expr) (enablePass2 : Bool := false) :

@@ -229,7 +229,7 @@ def checkResidualExactnessInvariant (rr : ResidualReduction) : Bool := Id.run do
   let parsed := rr.opsApplied.filterMap ruleByCode?
   if parsed.size != rr.opsApplied.size || parsed.isEmpty then
     return false
-  if !hasEliminationRule parsed || !rr.sufficiencyCert.isSome then
+  if (!hasEliminationRule parsed && rr.exactProveCert.isNone) || !rr.sufficiencyCert.isSome then
     return false
   let derivedExact := rr.alignmentComplete && allExactRules parsed
   let exactOk :=
@@ -250,9 +250,11 @@ def checkResidualExactnessInvariant (rr : ResidualReduction) : Bool := Id.run do
     match rr.refuteStatus with
     | none => !rr.refuted && !rr.exactRefuteCert.isSome
     | some "REFUTED_IN_DOMAIN" => rr.refuted && rr.exactness == some .exact && rr.exactRefuteCert.isSome
-    | some "REFUTED_OFF_DOMAIN" => !rr.refuted && rr.exactness == some .exact && rr.exactRefuteCert.isSome
+    | some "REFUTED_OFF_DOMAIN" | some "REFUTED_DOMAIN_UNVERIFIED" => !rr.refuted && rr.exactness == some .exact && rr.exactRefuteCert.isSome
     | some _ => false
-  return refStatusOk
+  return refStatusOk && rr.negative.refutedTarget == rr.exactRefuteCert.isSome &&
+    rr.negative.refutedTarget == rr.negative.inDomainSepStatus.isSome &&
+    !(rr.exactProveCert.isSome && rr.negative.refutedTarget)
 
 def traceToCodes (trace : Array RuleId) : Array String := Id.run do
   let mut out : Array String := #[]
@@ -358,16 +360,12 @@ partial def mkOrElimArray (items : Array (Expr × Expr)) (goal : Expr) : MetaM (
 
 `Target_con` (ACE Def 2.1) factors aligned equivalence into separate universally quantified assumption
 and conclusion biconditionals `(∀ x, Pre₁ x ↔ Pre₂ x) ∧ (∀ x, Conc₁ x ↔ Conc₂ x)`.
-1. **Conclusion-component refutations (`rConc` / `concIff`)**: Because the conclusion conjunct is
-   unconditionally quantified, a witness `x₀` satisfying `¬(Conc₁ x₀ ↔ Conc₂ x₀)` certifies `⊢ ¬Target_con`,
-   yet if `¬(Pre₁ x₀ ∧ Pre₂ x₀)` then `Preᵢ x₀ → Concᵢ x₀` holds vacuously at `x₀`, so `x₀` does NOT
-   witness `¬(S₁ ↔ S₂)`. We therefore verify whether the **existing** witness satisfies `Pre₁ ∧ Pre₂`
-   (without re-searching): if it does, `refuted := true` (`REFUTED_IN_DOMAIN`); otherwise `refuted := false`
-   (`REFUTED_OFF_DOMAIN`), while retaining `exactRefuteCert` (`⊢ ¬Target_con`) and `refuteWitness`.
-2. **Assumption-component refutations (`rPre` / `preIff`) — EXPLICIT EXEMPTION**: A witness refuting
-   `Pre₁ ↔ Pre₂` satisfies `(Pre₁ ∧ ¬Pre₂) ∨ (¬Pre₁ ∧ Pre₂)`, on which `Pre₁ ∧ Pre₂` is necessarily
-   false by definition. Assumption refutations are therefore explicitly exempt from the `Pre₁ ∧ Pre₂`
-   domain check and always count as valid in-domain contract refutations.
+A pointwise conclusion difference refutes the unguarded component. To certify
+shared-domain separation at that point we also need both premises. Failure to
+prove their conjunction does not prove its negation. Conversely a premise
+difference is already a separation, and cannot satisfy the joint premises.
+Neither kind of separation alone refutes the closed statement biconditional.
+For multiple alignments, the negative certificate must cover every disjunct.
 -/
 
 structure ExactBranchData where
@@ -378,6 +376,8 @@ structure ExactBranchData where
   ops              : Array RuleId
   refutePrf?       : Option Expr := none  -- `¬rawBranch` if refuted
   pruneReason?     : Option String := none
+  pruneAssignments : Array BindingAssignment := #[]
+  pruneComplete    : Bool := false
   cand?            : Option AlignedCandidate := none
   hasPreComponent  : Bool := false
   hasConcComponent : Bool := false

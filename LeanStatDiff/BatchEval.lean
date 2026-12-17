@@ -46,6 +46,8 @@ structure BatchEvalRecord where
   hasResidualSuffCert : Bool := false
   hasResidualExactCert : Bool := false
   residualOps : Array String := #[]
+  residualNegative : NegativeTrace := {}
+  residualExactProved : Bool := false
   residualRefuted : Bool := false
   residualRefuteStatus : Option String := none
   hasResidualRefuteCert : Bool := false
@@ -120,6 +122,8 @@ instance : ToJson BatchEvalRecord where
     ("has_residual_suff_cert", toJson r.hasResidualSuffCert),
     ("has_residual_exact_cert", toJson r.hasResidualExactCert),
     ("residual_ops", toJson r.residualOps),
+    ("residual_negative", toJson r.residualNegative),
+    ("residual_exact_proved", toJson r.residualExactProved),
     ("residual_refuted", toJson r.residualRefuted),
     ("residual_refute_status", toJson r.residualRefuteStatus),
     ("has_residual_refute_cert", toJson r.hasResidualRefuteCert),
@@ -667,6 +671,8 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
         hasResidualSuffCert := (res.residual.bind (fun (rr : ResidualReduction) => rr.sufficiencyCert)).isSome
         hasResidualExactCert := (res.residual.bind (fun (rr : ResidualReduction) => rr.exactTargetCert)).isSome
         residualOps := (res.residual.map (fun (rr : ResidualReduction) => rr.opsApplied)).getD #[]
+        residualNegative := (res.residual.map (·.negative)).getD {}
+        residualExactProved := res.residual.any (·.exactProveCert.isSome)
         residualRefuted := (res.residual.map (fun (rr : ResidualReduction) => rr.refuted)).getD false
         residualRefuteStatus := res.residual.bind (fun (rr : ResidualReduction) => rr.refuteStatus)
         hasResidualRefuteCert := (res.residual.bind (fun (rr : ResidualReduction) => rr.exactRefuteCert)).isSome
@@ -1038,35 +1044,9 @@ def runExpBJsonl (baseEnv : Environment) (inPath outPath : String) (arm : String
           ]
         else
           let r := armResults[0]!
-          pure <| Json.mkObj [
-            ("sample_id", toJson row.sampleId),
-            ("problem_id", toJson row.problemId),
-            ("status", toJson r.status),
-            ("elab_ms", toJson elabMs),
-            ("arm", toJson r.arm),
-            ("num_matchings", toJson r.numMatchings),
-            ("alignment_complete", toJson r.alignmentComplete),
-            ("raw_iff_ast_nodes", toJson r.rawIffAstNodes),
-            ("target_ast_nodes", toJson r.targetAstNodes),
-            ("residual_ast_nodes", toJson r.residualAstNodes?),
-            ("proved_neg_T", toJson r.provedNegT),
-            ("in_domain", toJson r.inDomain),
-            ("has_concrete_witness", toJson r.hasConcreteWitness),
-            ("all_branches_witnessed", toJson r.allBranchesWitnessed),
-            ("refute_status", toJson r.refuteStatus?),
-            ("refute_source", toJson r.refuteSource?),
-            ("domain_check", toJson r.domainCheck?),
-            ("refute_witness", toJson r.refuteWitness?),
-            ("cert_kind", toJson r.certKind?),
-            ("cert_theorem", toJson r.certTheorem?),
-            ("target_stmt", toJson r.targetStmt?),
-            ("residual_stmt", toJson r.residualStmt?),
-            ("residual_ops", toJson r.residualOps),
-            ("branch_details", toJson r.branchDetails),
-            ("setup_ms", toJson r.setupMs),
-            ("arm_ms", toJson r.armMs),
-            ("error", toJson r.error?)
-          ]
+          let j := toJson r
+          pure <| ((j.setObjVal! "sample_id" (toJson row.sampleId)).setObjVal! "problem_id"
+            (toJson row.problemId)).setObjVal! "elab_ms" (toJson elabMs)
     let h ← IO.FS.Handle.mk outPath IO.FS.Mode.append
     h.putStrLn outObj.compress
     h.flush
