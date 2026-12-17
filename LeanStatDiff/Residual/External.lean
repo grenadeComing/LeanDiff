@@ -84,7 +84,8 @@ Evaluate one isolated Experiment B arm (`"direct"`, `"split"`, or `"residual"`) 
 aligned `Target_con` target (`⋁_π ((∀x, Pre₁ ↔ Pre₂) ∧ (∀x, Conc₁ ↔ Conc₂))`) constructed by
 `buildExactContractResidual`, returning kernel-checked `¬Target_con` status and exact wall-clock ms.
 -/
-def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") : TermElabM ExpBArmResult :=
+def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "")
+    (exportContext? : Option (Environment × String) := none) : TermElabM ExpBArmResult :=
   withCurrHeartbeats do
     withTheReader Core.Context (fun ctx =>
       { ctx with maxHeartbeats := if ctx.maxHeartbeats == 0 then 0 else max ctx.maxHeartbeats (10000000 * 1000) }) do
@@ -111,7 +112,7 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
   let rawIff := mkIffExpr s1Raw s2Raw
   let rawSz := resAstSize rawIff
 
-  let res? ← safeTry
+  let res? : Option ExpBArmResult ←
     (withAlignedCandidates s1Canon s2Canon fun _ _ cands allComplete => do
       let effComplete := allComplete && lvlComp
       if !effComplete || cands.isEmpty then
@@ -293,22 +294,34 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
         let ev ← if reuse then Offline.prepare cands sampleId false else pure #[]
         let evidenceMs := (← IO.monoMsNow) - te
         let stats ← IO.mkRef ({} : GenerationStats)
+        let logManifest ← pass2EntryEnabled "LEANDIFF_GATE_TRACE" false
+        if logManifest then
+          let m := Json.mkObj [("id",toJson sampleId),("a_pp_hash",toJson (toString (hash targetPp))),
+            ("a_nodes",toJson targetSz),("raw_nodes",toJson rawSz),("complete",toJson effComplete),
+            ("perms",toJson (cands.map (·.map2to1Idx))),
+            ("pool",toJson (toString (hash (toJson (ev.map CandidateEvidence.summary)).compress)))]
+          IO.println s!"@@ALIGN {m.compress}"
         let cfg : GenerationOptions := {
+          traceId? := if logManifest then some sampleId else none
           evidence := ev
           oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
           rules := ← readExactRules
+          domain := ← if arm == "residual" then readDomainMode else pure none
+          auditA := ← pass2EntryEnabled "LEANDIFF_AUDIT_A" false
           stats := some stats }
         IO.println s!"@@ARM_START {sampleId} {arm}"
         (← IO.getStdout).flush
         let t0 ← IO.monoMsNow
         let exact? ← if arm == "logical" then
             buildExactLogicalResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz
+          else if cfg.domain.isSome then
+            buildExactDomainResidual s1Raw s2Raw h1Canon h2Canon cands effComplete cfg
           else buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz cfg
         let diagnostics := Json.mkObj [("evidence_ms",toJson evidenceMs),
           ("generation",toJson (← stats.get)), ("evidence",toJson (ev.map CandidateEvidence.summary))]
         let t1 ← IO.monoMsNow
         match exact? with
-        | some (rr, _rExpr, _suffPrf) =>
+        | some (rr, rExpr, _suffPrf) =>
           unless checkResidualExactnessInvariant rr do throwError "invalid exact reduction"
           let some cert := rr.exactTargetCert | throwError "missing exact certificate"
           let some claim := cert.theoremExpr | throwError "missing claim"
@@ -317,10 +330,22 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
           let targetSz := resAstSize target
           let provedNegT := rr.exactRefuteCert.isSome
           let hasConcreteWitness := rr.negative.concreteWitness?.isSome
-          let certificates := #[rr.exactTargetCert,rr.sufficiencyCert,rr.exactProveCert,rr.exactRefuteCert].filterMap id
+          let certificates := (#[rr.exactTargetCert,rr.sufficiencyCert,rr.exactProveCert,rr.exactRefuteCert].filterMap id) ++ rr.layerCerts
           let proofNames := ((rr.exactRefuteCert.bind (·.proofExpr)).map (·.getUsedConstants)).getD #[]
           let iffLemmas := proofNames.filter fun n => n.toString.contains "ce_iff_disagree_"
-          let diagnostics := diagnostics.setObjVal! "iff_refuter_lemmas" (toJson (iffLemmas.map toString))
+          let mut diagnostics := diagnostics
+          if let some (base,header) := exportContext? then
+            unless cfg.domain == some .full do throwError "export requires B full"
+            let some (basic,s,_) ← buildExactDomainResidual s1Raw s2Raw h1Canon h2Canon cands effComplete
+                {cfg with domain := some .basic,stats := none,traceId? := none,generateOnly := true} | throwError "missing basic arm"
+            let some ty := basic.exactTargetCert.bind (·.theoremExpr) | throwError "missing basic proof"
+            unless (← safeDefEq (ty.getArg! 1) target) && checkResidualExactnessInvariant basic do
+              throwError "basic and full disagree on target"
+            let exportData ← Export.exportArms base (← getEnv) header #[target,s,rExpr]
+            diagnostics := diagnostics.setObjVal! "solver_export" exportData
+          diagnostics := diagnostics.setObjVal! "domain" (toJson rr.domainReport)
+          diagnostics := diagnostics.setObjVal! "raw_truth" (toJson #["NOT_RUN","NOT_RUN"])
+          diagnostics := diagnostics.setObjVal! "iff_refuter_lemmas" (toJson (iffLemmas.map toString))
           return some ({
             arm, status := "OK", numMatchings := cands.size, alignmentComplete := effComplete,
             rawIffAstNodes := rawSz, targetAstNodes := targetSz,

@@ -36,7 +36,9 @@ def check(r):
         if r["arm"]=="residual": assert fb==("fallback" in r["cert_kind"])
     else:
         assert not r["universeSpecialized"] and not r["concreteWitness"] and not r["in_domain"]
-    if r["proved_target"]: assert "exact_true_branch" in kinds
+    if r["proved_target"]:
+        assert "exact_true_branch" in kinds or ("proved_B" in kinds and
+                bool({"positive_from_A","positive_components"} & set(kinds)))
     return len(cs)
 
 def regression(fixtures, folder, previous=None):

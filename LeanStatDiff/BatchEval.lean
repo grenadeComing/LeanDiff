@@ -1026,8 +1026,10 @@ def runExpBJsonl (baseEnv : Environment) (inPath outPath : String) (arm : String
           let diag ← IO.mkRef ({} : Pass2Diag)
           let r ←
             try
+              let pluginContext := if (← IO.getEnv "LEANDIFF_EXPORT_B") == some "1" && a == "residual"
+                then some (baseEnv,cleanHeaderLines row.header) else none
               let act : TermElabM ExpBArmResult :=
-                withPass2Diagnostics diag (evalExpBContractArm ty1 ty2 a row.sampleId)
+                withPass2Diagnostics diag (evalExpBContractArm ty1 ty2 a row.sampleId pluginContext)
               pure (← (act.run' {} {}).toIO coreCtx coreState).1
             catch ex =>
               pure { arm := a, status := "ERROR", error? := some (toString ex) }

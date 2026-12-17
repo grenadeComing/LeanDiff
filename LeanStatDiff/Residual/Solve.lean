@@ -235,7 +235,8 @@ private def assembleNegTargetConCert (branchRefutes : Array ExactBranchRefute) (
 
 def separationOfTag : String → SeparationStatus
   | "premise_separation" => .premise
-  | "verified_shared" => .sharedConclusion
+  | "verified_shared" | "guarded_shared" => .sharedConclusion
+  | "guarded_disjunction" => .disjunctive
   | "proved_outside" => .offDomain
   | _ => .unverified
 
@@ -310,6 +311,26 @@ def checkConclusionPoint (b : ExactBranchData) (vals : Array WitnessBinderVal)
     (spec reduced : Bool) (point? : Option WitnessPoint := none) (cfg : GenerationOptions := {}) :
     TermElabM (Bool × String × Bool) := do
   let some c := b.cand? | return (false,"unproved",false)
+  if b.guard?.isSome then
+    -- Failure of a one-guard conclusion refutes the branch. Assign it to a
+    -- specific component only with evidence at the point or a proved H.
+    let joint := mkAndExpr c.pre1 c.pre2
+    let definite := !b.hasPreComponent || b.guard? == some joint
+    let unresolved := (false,if definite then "guarded_shared" else "guarded_disjunction",false)
+    if vals.size != c.sharedBinders.size then return unresolved
+    let raw ← mkForallFVars c.sharedBinders (mkIffExpr c.conc1 c.conc2)
+    let some k ← pointAt? raw vals spec | return unresolved
+    let some pre ← pointAt? (← mkForallFVars c.sharedBinders joint) vals spec | return unresolved
+    if (← proveClosedPropInKernel pre).isSome then
+      if ← pointRecheck cfg k vals point? then return (true,"verified_shared",true)
+      if let some w := point? then
+        if vals.map (·.val) == w.args then
+          if ← safeTryBool (do verifyInKernel (mkNot k) (← mkAppM ``And.right #[w.proof])) then
+            return (true,"verified_shared",true)
+    let h ← mkForallFVars c.sharedBinders (mkIffExpr c.pre1 c.pre2)
+    if let some px ← pointAt? h vals spec then
+      if (← proveClosedPropInKernel (mkNot px)).isSome then return (true,"premise_separation",true)
+    return unresolved
   let trivialDom := c.pre1.isConstOf ``True && c.pre2.isConstOf ``True
   let unknown := if trivialDom then (true,"verified_shared",false) else (false,"incomplete_assignment",false)
   if vals.size != c.sharedBinders.size then return unknown
@@ -442,7 +463,10 @@ private def refuteContractBranchRecursive (cfg : GenerationOptions) (tried : IO.
   -- 5. P0: Definitional witness reconstruction (no new non-definitional search)
   if enableDefReconstruct && b.hasConcComponent then
     if let (some cand, some rawConc) := (b.cand?, b.rawConcExpr?) then
-      let seedWb := match pendingConclusion? with | some off => off.wbVals | none => #[]
+      let seedWb := match pendingConclusion?,b.seed? with
+        | some off,_ => off.wbVals
+        | none,some seed => seed.args.map fun x => (⟨.anonymous,.default,x⟩ : WitnessBinderVal)
+        | _,_ => #[]
       if let some rr ← tryReconstructConclusionWithDefs cand rawConc seedWb then
         if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch rr.prfNegComp false rr.usedSpec then
           return some {
@@ -464,7 +488,7 @@ private def refuteContractBranchRecursive (cfg : GenerationOptions) (tried : IO.
             }
     if b.hasConcComponent then
       if let (some cand, some rawConc) := (b.cand?, b.rawConcExpr?) then
-        if let some rr ← tryDomainResearchConclusion cand rawConc enablePass2 (requireDefs := pendingConclusion?.isNone) then
+        if let some rr ← tryDomainResearchConclusion cand rawConc enablePass2 (requireDefs := pendingConclusion?.isNone && b.seed?.isNone) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch rr.prfNegComp false rr.usedSpec then
             return some {
               rawBranch := b.rawBranch, prfNegRaw, usedSpec := rr.usedSpec, separation := separationOfTag rr.domainTag,

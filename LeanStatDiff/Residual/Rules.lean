@@ -158,7 +158,23 @@ structure GenerationStats where
   searchMs : Nat := 0
   deriving Inhabited, ToJson
 
+inductive DomainMode where
+  | raw | basic | full
+  deriving Inhabited, BEq, Repr
+
+def readDomainMode : IO (Option DomainMode) := do
+  match (← IO.getEnv "LEANDIFF_TARGET").getD "B" with
+  | "A" => return none
+  | "B" => return some .full
+  | "B_RAW" => return some .raw
+  | "B_BASIC" => return some .basic
+  | _ => throw (IO.userError "Unrecognized LEANDIFF_TARGET")
+
 structure GenerationOptions where
+  domain : Option DomainMode := none
+  auditA : Bool := false
+  generateOnly : Bool := false
+  traceId? : Option String := none
   evidence : Array CandidateEvidence := #[]
   oneWay : Bool := false
   rules : Array String := #[]
@@ -311,12 +327,20 @@ def allExactRules (trace : Array RuleId) : Bool :=
   trace.all fun r => r.spec.1 == .exact
 
 def checkResidualExactnessInvariant (rr : ResidualReduction) : Bool := Id.run do
-  if rr.status != .reduced then
+  let domain := rr.targetKind == some .domain
+  if !domain && rr.status != .reduced then
     return rr.exactness.isNone && rr.compactLossyStmt.isNone
   let parsed := rr.opsApplied.filterMap ruleByCode?
-  if parsed.size != rr.opsApplied.size || parsed.isEmpty then
+  if domain then
+    let some d := rr.domainReport | return false
+    if rr.residualAstNodes != some d.residualNodes || d.oneGuardNodes == 0 ||
+        (rr.status == .reduced) != (d.residualNodes < d.oneGuardNodes) ||
+        (rr.status == .splitOnly) != (d.layout == "split_only") ||
+        rr.exactness != some .exact || !rr.alignmentComplete ||
+        (rr.negative.refutedTarget && !rr.negative.inDomain) then return false
+  if parsed.size != rr.opsApplied.size || (parsed.isEmpty && !domain) then
     return false
-  if (!hasEliminationRule parsed && rr.exactProveCert.isNone) || !rr.sufficiencyCert.isSome then
+  if (!domain && !hasEliminationRule parsed && rr.exactProveCert.isNone) || !rr.sufficiencyCert.isSome then
     return false
   let derivedExact := rr.alignmentComplete && allExactRules parsed
   let exactOk :=
@@ -465,6 +489,8 @@ For multiple alignments, the negative certificate must cover every disjunct.
 -/
 
 structure ExactBranchData where
+  guard?           : Option Expr := none
+  seed?            : Option WitnessPoint := none
   rawBranch        : Expr
   rawToTarget      : Expr  -- `rawBranch → rawIff`
   rBranch          : Expr

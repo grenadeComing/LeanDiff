@@ -318,15 +318,22 @@ private def verifyAndBuildSharedConcRefute
   let preInst := (preConj.replaceFVars sharedBinders fullVals).headBeta
   let notConcInst := (mkApp (Lean.mkConst ``Not) concIff).replaceFVars sharedBinders fullVals |>.headBeta
   -- Verify shared premise holds at the reconstructed assignment
-  let some _prfPre ← proveClosedPropInKernel preInst | return none
+  let some prfPre ← proveClosedPropInKernel preInst | return none
   -- Verify conclusions disagree at the reconstructed assignment
   let some prfNotConc ← proveClosedPropInKernel notConcInst | return none
-  -- Lift `¬(conc1[fullVals] ↔ conc2[fullVals])` to `¬(∀ sharedBinders, conc1 ↔ conc2)`
-  let some (negGoal, prfNegConc) ← mkNegUniversalProof sharedBinders (Lean.mkConst ``True) concIff false fullVals prfNotConc
-    | return none
-  let expectedNeg := mkApp (Lean.mkConst ``Not) rawConc
-  if !(← safeDefEq negGoal expectedNeg) then
-    return none
+  -- Use the checked conjunction, or its correct projection, for guarded goals.
+  let expectedNeg := mkNot rawConc
+  let mut chosen := none
+  for g in #[preConj,pre1,pre2] do
+    if ← safeDefEq rawConc (← mkForallFVars sharedBinders (← mkArrow g concIff)) then
+      let hg ← if g == preConj then pure prfPre else
+        mkAppM (if g == pre1 then ``And.left else ``And.right) #[prfPre]
+      chosen ← mkNegUniversalProof sharedBinders g concIff true fullVals (← mkAndIntro hg prfNotConc)
+      break
+  if chosen.isNone then
+    chosen ← mkNegUniversalProof sharedBinders (mkConst ``True) concIff false fullVals prfNotConc
+  let some (negGoal,prfNegConc) := chosen | return none
+  unless ← safeDefEq negGoal expectedNeg do return none
   if !(← verifyInKernel expectedNeg prfNegConc) then
     return none
   return some {

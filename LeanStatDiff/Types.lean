@@ -391,6 +391,7 @@ inductive ResidualStatus where
   | trivialTrue    -- Layer 1 already certified `EQUIVALENT` (`R = True`)
   | notApplicable  -- Layer 1 is falsified or vacuous
   | reduced        -- Open verdict with strictly smaller kernel-certified `R`
+  | splitOnly      -- exact domain contract, decomposed but no global compression
   | unreduced      -- Open verdict with no strictly smaller certified reduction found
   deriving Repr, BEq, DecidableEq, Inhabited
 
@@ -400,6 +401,7 @@ def toCode : ResidualStatus → String
   | .trivialTrue   => "TRIVIAL_TRUE"
   | .notApplicable => "NOT_APPLICABLE"
   | .reduced       => "REDUCED"
+  | .splitOnly     => "SPLIT_ONLY"
   | .unreduced     => "UNREDUCED"
 
 instance : ToString ResidualStatus where
@@ -412,6 +414,7 @@ end ResidualStatus
 
 /-- Formal target relative to which `EXACT` equivalence `R ↔ Target` is defined. -/
 inductive ResidualTargetKind where
+  | domain     -- symmetric guarded conclusion, premise alignment required
   | contract   -- Target_con (ACE Def 2.1 unconditional disjunction)
   | logical    -- Target_log (pointwise logical equivalence under alignments)
   | closedIff  -- Raw closed biconditional `s1Raw ↔ s2Raw`
@@ -420,6 +423,7 @@ inductive ResidualTargetKind where
 namespace ResidualTargetKind
 
 def toCode : ResidualTargetKind → String
+  | .domain    => "DOMAIN"
   | .contract  => "CONTRACT"
   | .logical   => "LOGICAL"
   | .closedIff => "CLOSED_IFF"
@@ -496,7 +500,29 @@ instance : ToJson NegativeTrace where
   toJson r := Json.mkObj r.pairs
 
 /-- Certified residual formula paired with kernel certificates. -/
+structure DomainReport where
+  profile : String
+  layout : String
+  aNodes : Nat
+  bNodes : Nat
+  oneGuardNodes : Nat
+  eNodes : Nat
+  logicalNodes : Nat
+  residualNodes : Nat
+  rOverB : Float
+  rOverA : Float
+  rOverE : Float
+  guards : Array String
+  components : Array (Array Nat)
+  a : String
+  b : String
+  logical : String
+  closedIff : String
+  deriving Inhabited, Repr, ToJson
+
 structure ResidualReduction where
+  domainReport : Option DomainReport := none
+  layerCerts : Array KernelCert := #[]
   status               : ResidualStatus
   targetKind           : Option ResidualTargetKind := none
   exactness            : Option ResidualExactness := none
@@ -531,6 +557,7 @@ def ResidualReduction.refuted (r : ResidualReduction) := r.negative.inDomain
 instance : ToJson ResidualReduction where
   toJson r := Json.mkObj <| r.negative.pairs ++ [
     ("exactProveCert", toJson r.exactProveCert),
+    ("domainReport", toJson r.domainReport), ("layerCerts", toJson r.layerCerts),
     ("status", toJson r.status),
     ("targetKind", toJson r.targetKind),
     ("exactness", toJson r.exactness),
@@ -967,7 +994,7 @@ def prettyPrint (r : DiffResult) : String := Id.run do
   if let some comp := r.componentDiff then
     lines := lines.push s!"Components  : [{comp.alignmentNote}] domain={comp.domainRelation}, conc(shared)={comp.conclusionOnSharedDomain}, conc(raw)={comp.conclusionUnconditional}, disjoint={comp.disjointOnSharedDomain}"
   if let some res := r.residual then
-    if res.status == .reduced then
+    if res.status == .reduced || res.domainReport.isSome then
       let exStr := res.exactness.map (·.toCode) |>.getD "?"
       let tkStr := res.targetKind.map (·.toCode) |>.getD "?"
       let stmtStr := res.residualStmt.getD "?"

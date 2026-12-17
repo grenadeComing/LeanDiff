@@ -1,3 +1,4 @@
+import LeanStatDiff.Residual.Domain
 import LeanStatDiff.Residual.Exact
 import LeanStatDiff.Residual.Solve
 
@@ -354,7 +355,7 @@ private partial def assemblePrunedOr (items : Array ExactBranchData) (allSurvivo
 private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw : Expr)
     (cleanDatas : Array ExactBranchData) (targetExpr targetToRaw rExpr targetIffR : Expr)
     (sizeCap rawSz : Nat) (exactCertKind suffCertKind : String)
-    (cfg : GenerationOptions := {}) :
+    (cfg : GenerationOptions := {}) (frame? : Option Domain.Frame := none) :
     TermElabM (Option (ResidualReduction × Expr × Expr)) := do
   let mut ops : Array RuleId := #[]
   let deadCount := cleanDatas.filter (·.refutePrf?.isSome) |>.size
@@ -365,7 +366,8 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
       ops := ops ++ b.ops
 
   let rSize := resAstSize rExpr
-  if (!hasEliminationRule ops && !rExpr.isConstOf ``True) || !allExactRules ops || rSize >= sizeCap then
+  if !allExactRules ops || (frame?.isNone &&
+      ((!hasEliminationRule ops && !rExpr.isConstOf ``True) || rSize >= sizeCap)) then
     return none
 
   let rawIff := mkIffExpr s1Raw s2Raw
@@ -377,6 +379,14 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
     let hT ← mkAppM ``Iff.mp #[exactPrf, hR]
     mkLambdaFVars #[hR] (mkApp targetToRaw hT)
   let some suffCert ← mkKernelCert suffCertKind suffGoal suffPrf | return none
+  if let some id := cfg.traceId? then
+    let mut d := Json.mkObj [("id",toJson id),("ast",toJson rSize),("size_cap",toJson sizeCap),
+      ("exact",toJson exactCert.axioms),("suff",toJson suffCert.axioms),("ops",toJson (traceToCodes ops))]
+    if let some f := frame? then
+      let layout := Domain.report f (cfg.domain.getD .full) cleanDatas rSize rawSz f.links
+      d := d.setObjVal! "domain" (toJson layout)
+    IO.println s!"@@GEN {d.compress}"
+    (← IO.getStdout).flush
   let enablePass2Res ← pass2EntryEnabled "LEANDIFF_PASS2_RESIDUAL" true
   let enableRecRes ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RECURSIVE" true
   let enableRawFb ← pass2EntryEnabled "LEANDIFF_RESIDUAL_RAW_FALLBACK" false
@@ -386,8 +396,31 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
   if rExpr.isConstOf ``True then
     proved ← mkKernelCert "exact_true_branch" targetExpr (← mkAppM ``Iff.mp #[exactPrf,mkConst ``True.intro])
     if proved.isNone then throwError "failed inject True disjunct"
+  if let some f := frame? then
+    if proved.isNone then
+      if let some ap := (f.links.find? (·.certKind == "proved_A")).bind (·.proofExpr) then
+        proved := some (← Domain.certify "positive_from_A" f.b (mkApp f.ab ap))
+    -- Solve components of the same alignment and inject the result, without
+    -- joining evidence from different permutations.
+    if proved.isNone && !cfg.generateOnly && !rExpr.isConstOf ``False then
+      let mut successes := #[]
+      for row in cleanDatas do
+        let pr ← safeTry do
+          if row.refutePrf?.isSome || row.saved?.isSome then return none
+          let some hp ← tryProveLocalGoal row.rPreExpr?.get! | return none
+          let some hk ← tryProveLocalGoal row.rConcExpr?.get! | return none
+          let ph ← mkAppM ``Iff.mpr #[row.hPreEqv?.get!,hp]
+          let pk ← mkAppM ``Iff.mpr #[row.hConcEqv?.get!,hk]
+          return some (← mkAndIntro ph pk)
+        successes := successes.push pr
+        if pr.isSome then break
+      if successes.any (·.isSome) then
+        let hits := successes ++ Array.replicate (cleanDatas.size-successes.size) none
+        if let some hi ← Domain.inject? (cleanDatas.map (·.rawBranch)) hits then
+          let h ← mkAppM ``Iff.mpr #[f.bi,hi]
+          proved := some (← Domain.certify "positive_components" f.b h)
   let solve : TermElabM RefutationResult := do
-    if proved.isSome then return {}
+    if proved.isSome || cfg.generateOnly then return {}
     if cleanDatas.all (·.refutePrf?.isSome) then
       let h ← withLocalDeclD `_t targetExpr fun t => do
         mkLambdaFVars #[t] (← mkAppM ``Iff.mp #[targetIffR,t])
@@ -402,6 +435,16 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
         winningPath := reasons, liftKind := some "or_elim",
         concreteWitness? := if cleanDatas.all (fun x => x.pruneComplete && !x.pruneAssignments.isEmpty) then some assignments else none}
       return { trace, cert := some kc, assignments, details := reasons, check := some sep.toCode }
+    if let some f := frame? then
+      if enableRecRes then
+        let neg ← certifyExactContractRefutationRecursive cleanDatas f.internal enablePass2Res enableRawFb enableDefRec enableDomRes cfg
+        let some kc := neg.cert | return neg
+        let some h := kc.proofExpr | throwError "missing negative proof"
+        let ground (x : Expr) := if neg.trace.universeSpecialized then groundLevelParamsToZero x else x
+        let hb ← withLocalDeclD `hb (ground f.b) fun hb => do
+          mkLambdaFVars #[hb] (mkApp h (← mkAppM ``Iff.mp #[ground f.bi,hb]))
+        let carried ← Domain.certify kc.certKind (mkNot (ground f.b)) hb
+        return {neg with cert := some carried}
     if targetKind == .contract && enableRecRes then
       return ← certifyExactContractRefutationRecursive cleanDatas targetExpr enablePass2Res enableRawFb enableDefRec enableDomRes cfg
     let (_,wit,assigns,wbVals,some kc) ← certifyExactRefutation rExpr targetExpr exactPrf enablePass2Res
@@ -410,7 +453,7 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
     let sep := if dom then SeparationStatus.disjunctive else .unverified
     let trace : NegativeTrace := {
       refutedTarget := true, inDomainSepStatus := some sep
-      concreteWitness? := if assigns.isEmpty then none else some assigns
+      concreteWitness? := if assigns.isEmpty || frame?.isSome then none else some assigns
       universeSpecialized := kc.theoremExpr.any (fun n => n != mkNot targetExpr && n == groundLevelParamsToZero (mkNot targetExpr))
       winningPath := #["residual_monolithic"], liftKind := some "residual_iff" }
     return {trace, cert := some kc, check := some sep.toCode, label := wit, assignments := assigns}
@@ -419,8 +462,26 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
   let elapsed := (← IO.monoMsNow) - ts
   cfg.record fun t => {t with searchMs := elapsed}
   let beqPair? ← extractBeqTheoremPair? rExpr
+  let mut links := #[]
+  let mut domainReport := none
+  let mut status := ResidualStatus.reduced
+  if let some f := frame? then
+    links := f.links
+    if let some h := proved.bind (·.proofExpr) then
+      let l := mkApp f.bl h
+      links := links ++ #[← Domain.certify "proved_B" f.b h,← Domain.certify "proved_L" f.logical l,
+        ← Domain.certify "proved_E" rawIff (mkApp f.le l)]
+    if let some n := result.cert.bind (·.proofExpr) then
+      let ground (x : Expr) := if result.trace.universeSpecialized then groundLevelParamsToZero x else x
+      let na ← mkAppM ``Domain.contra #[ground f.ab,n]
+      links := links ++ #[← Domain.certify "refuted_B" (mkNot (ground f.b)) n,
+        ← Domain.certify "refuted_A" (mkNot (ground f.a)) na]
+    let d := Domain.report f (cfg.domain.getD .full) cleanDatas rSize rawSz links
+    if d.layout == "split_only" then status := .splitOnly
+    if d.layout == "unreduced" then status := .unreduced
+    domainReport := some d
   let rr : ResidualReduction := {
-    status := .reduced
+    status, domainReport, layerCerts := links
     targetKind := some targetKind
     exactness := some .exact
     residualStmt := some (toString (← ppExpr rExpr))
@@ -475,17 +536,23 @@ private def reduceComponent (cfg : GenerationOptions) (e : CandidateEvidence)
 /-- A negated direction separates the corresponding A component. Only premise and
     guarded conclusion directions certify an in-domain separation on their own. -/
 private def captureSeparation (e : CandidateEvidence) (c : AlignedCandidate)
-    (raw : Expr) : TermElabM (Option BranchSeparation) := do
+    (raw : Expr) (side? : Option String := none) : TermElabM (Option BranchSeparation) := do
   for part in #[EvidenceComponent.premise,.shared,.unconditional] do
+    if side?.isSome && part == .unconditional then continue
     for rev in #[false,true] do
       let some f := e.get? part rev true | continue
       let neg ← withLocalDeclD `_branch raw fun h => do
         let proj ← mkAppM (if part == .premise then ``And.left else ``And.right) #[h]
         let atX := mkAppN proj c.sharedBinders
-        let dir ← mkAppM (if rev then ``Iff.mpr else ``Iff.mp) #[atX]
+        let dir := if rev then ``Iff.mpr else ``Iff.mp
         let body ← if part == .shared then
-            withLocalDeclD `_shared (mkAndExpr c.pre1 c.pre2) fun g => mkLambdaFVars #[g] dir
-          else pure dir
+            withLocalDeclD `_shared (mkAndExpr c.pre1 c.pre2) fun g => do
+              let both ← match side? with
+                | none => pure atX
+                | some "both" => pure (mkApp atX g)
+                | some s => do pure (mkApp atX (← mkAppM (if s == "left" then ``And.left else ``And.right) #[g]))
+              mkLambdaFVars #[g] (← mkAppM dir #[both])
+          else mkAppM dir #[atX]
         let direction ← mkLambdaFVars c.sharedBinders body
         mkLambdaFVars #[h] (mkApp f.proof direction)
       let ty := mkNot raw
@@ -495,6 +562,160 @@ private def captureSeparation (e : CandidateEvidence) (c : AlignedCandidate)
       throwError "contract separation did not lift"
   return none
 
+
+/-- An A-only witness is a hint. The evidence receiver must first check its
+    arguments, both actual premises and disagreement at this very point. -/
+private def recheckSharedPoint (c : AlignedCandidate) (e : CandidateEvidence) :
+    TermElabM CandidateEvidence := do
+  for rev in #[false,true] do
+    if (e.get? .shared rev true).isSome || (e.get? .shared rev false).isSome then continue
+    let some f := e.get? .unconditional rev true | continue
+    let some w := f.point? | continue
+    let result ← safeTry do
+      let joint := mkAndExpr c.pre1 c.pre2
+      let raw ← mkForallFVars c.sharedBinders joint
+      let vs := w.args.map fun x => (⟨.anonymous,.default,x⟩ : WitnessBinderVal)
+      let some atPoint ← pointAt? raw vs f.specialized | return none
+      -- A seed is optional. Keep the original replay check for open negation
+      -- maps polymorphic and bound the work before the normal P0/P1 search.
+      let tac ← `(tactic|
+        (repeat' apply And.intro) <;> solve | rfl | decide | exact continuous_neg | exact isOpenMap_neg _ | norm_num | simp | fun_prop)
+      let some hg ← tryProveWithTacticExpr atPoint tac (16000*1000) | return none
+      unless ← verifyInKernel atPoint hg do return none
+      let u ← mkAppM ``And.left #[w.proof]
+      let nv ← mkAppM ``And.right #[w.proof]
+      let sep ← mkAndIntro (← mkAndIntro hg u) nv
+      let goal ← directionType c .shared rev
+      let t := if f.specialized then groundLevelParamsToZero goal else goal
+      let proof ← withLocalDeclD `d t fun d =>
+        mkLambdaFVars #[d] (mkApp nv (mkApp2 (mkAppN d w.args) hg u))
+      let fact := {f with component := .shared,goal := mkNot t,proof,point? := some ⟨w.args,sep⟩}
+      let v ← validateCandidateEvidence c #[{facts := #[fact]}]
+      let some fresh := v.get? .shared rev true | return none
+      unless fresh.point?.isSome do return none
+      return some {e with facts := e.facts.push fresh}
+    if let some v := result then return v
+  return e
+
+private def hasBoth (e : CandidateEvidence) (part : EvidenceComponent) : Bool :=
+  (e.get? part false false).isSome && (e.get? part true false).isSome
+
+private def cheapPointIff (p q : Expr) (xs : Array Expr) (e : CandidateEvidence)
+    (part : EvidenceComponent) (g? : Option Expr := none) : MetaM (Option Expr) := do
+  if ← safeDefEq p q then return some (mkApp (mkConst ``Iff.refl) p)
+  let (some f,some r) := (e.get? part false false,e.get? part true false) | return none
+  let args := if let some g := g? then xs.push g else xs
+  return some (← mkAppM ``Iff.intro #[mkAppN f.proof args,mkAppN r.proof args])
+
+private def cheapA (c : AlignedCandidate) (e : CandidateEvidence) : MetaM (Option Expr) := do
+  let xs := c.sharedBinders
+  let some ph ← cheapPointIff c.pre1 c.pre2 xs e .premise | return none
+  let some pk ← cheapPointIff c.conc1 c.conc2 xs e .unconditional | return none
+  return some (← mkAndIntro (← mkLambdaFVars xs ph) (← mkLambdaFVars xs pk))
+
+private def guardedComponent (c : AlignedCandidate) (b : Domain.Branch)
+    (cfg : GenerationOptions) (e : CandidateEvidence) (isPremise : Bool) :
+    TermElabM (Expr × Expr × Array RuleId) := do
+  let goal := if isPremise then b.h else b.k
+  let same := (goal,mkApp (mkConst ``Iff.refl) goal,#[])
+  if cfg.domain == some .raw then return same
+  let xs := c.sharedBinders
+  let (p,q) := if isPremise then (c.pre1,c.pre2) else (c.conc1,c.conc2)
+  if cfg.domain == some .basic then
+    if !(← safeDefEq p q) then return same
+    let pr := mkApp (mkConst ``Iff.refl) p
+    let all ← if isPremise then mkLambdaFVars xs pr
+      else withLocalDeclD `g b.guard fun g => mkLambdaFVars (xs.push g) pr
+    return (mkConst ``True,← mkAppM ``res_true_iff_of_true #[goal,all],#[.rCancelEquivComponent])
+  if isPremise then return ← reduceComponent cfg e .premise xs p q
+  -- Full shared evidence is applied to the conjunction, never to a one-sided
+  -- premise in isolation. The whole component then vanishes before assembly.
+  withLocalDeclD `g b.guard fun g => do
+    let args := xs.push g
+    let cheap ← if b.side == "both" && hasBoth e .shared then
+        cheapPointIff p q xs e .shared (some g)
+      else cheapPointIff p q xs e .unconditional
+    if let some h := cheap then
+      let all ← mkLambdaFVars args h
+      cfg.record fun s => {s with closed := s.closed.push (if b.side == "both" then "shared" else "unconditional")}
+      return (mkConst ``True,← mkAppM ``res_true_iff_of_true #[goal,all],#[.rCancelEquivComponent])
+    cfg.record fun s => {s with simplifyCalls := s.simplifyCalls+1}
+    let (r,prf,ops) ← simplifyUniversallyQuantifiedIff args p q
+    let t ← Exact.refineExact cfg r
+    if t.ops.isEmpty then return (r,prf,ops)
+    return (t.goal,← mkIffTrans prf t.proof,ops ++ t.ops)
+
+private def combineDomain (r s hp hq : Expr) (ops : Array RuleId) : MetaM (Expr × Expr × Array RuleId) := do
+  let both ← mkAppM ``res_and_congr #[hp,hq]
+  if r.isConstOf ``True then return (s,← mkIffTrans both (← mkAppM ``res_true_and_iff #[s]),ops.push .rUnitNorm)
+  if s.isConstOf ``True then return (r,← mkIffTrans both (← mkAppM ``res_and_true_iff #[r]),ops.push .rUnitNorm)
+  return (mkAndExpr r s,both,ops.push .rAndCongr)
+
+/-- All three profiles expose exactly the same symmetric B. T keeps B intact,
+    basic performs only definitional component cancellation after choosing a
+    guard, and full uses the validated pool and the gated exact reducer. -/
+def buildExactDomainResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
+    (cands : Array AlignedCandidate) (allComplete : Bool) (cfg : GenerationOptions) :
+    TermElabM (Option (ResidualReduction × Expr × Expr)) := do
+  if !allComplete || cands.isEmpty || !cands.all (fun c =>
+      c.tcRel == .equivalent && c.s1IffC1?.isSome && c.s2IffC2?.isSome) then return none
+  let mode := cfg.domain.getD .full
+  let rawIff := mkIffExpr s1Raw s2Raw
+  let mut xs := #[]
+  let mut rows := #[]
+  let mut aProofs := #[]
+  let mut aNeg := #[]
+  for c in cands do
+    let e ← validateCandidateEvidence c cfg.evidence
+    let seed? := e.facts.findSome? fun f =>
+      if f.negative && f.component == .unconditional then f.point? else none
+    let e ← recheckSharedPoint c e
+    let b ← Domain.branch c h1Canon h2Canon (mode == .raw || (mode == .full && hasBoth e .shared))
+    xs := xs.push b
+    aProofs := aProofs.push (← cheapA c e)
+    if cfg.auditA then
+      if let some s ← captureSeparation e c b.a then
+        if !s.fact.specialized then aNeg := aNeg.push (b.a,s.proof)
+    let saved? ← captureSeparation e c b.internal (some b.side)
+    let mut refutePrf? := none
+    let mut pruneReason? := none
+    let mut pruneAssignments := #[]
+    let mut pruneComplete := false
+    if let some s := saved? then
+      let tag := savedTag s.fact.component
+      cfg.record fun t => {t with negative := t.negative.push tag}
+      if mode == .full && !s.fact.specialized then
+        refutePrf? := some s.proof
+        pruneReason? := some tag
+        pruneAssignments := s.fact.assignments
+        pruneComplete := s.fact.point?.isSome && !pruneAssignments.isEmpty
+    let live := if refutePrf?.isSome then {cfg with rules := #[]} else cfg
+    let (p,hp,op) ← withBindersOnlyLCtx c.sharedBinders (guardedComponent c b live e true)
+    let (q,hq,oq) ← withBindersOnlyLCtx c.sharedBinders (guardedComponent c b live e false)
+    let (r,brEqv,ops) ← combineDomain p q hp hq (op ++ oq)
+    let rawToTarget ← withLocalDeclD `h b.internal fun h => do
+      let hb ← mkAppM ``Iff.mpr #[b.bi,h]
+      mkLambdaFVars #[h] (mkApp b.le (mkApp b.bl hb))
+    rows := rows.push ({
+      rawBranch := b.internal,rawToTarget,rBranch := r,brEqv,ops,refutePrf?,pruneReason?,
+      pruneAssignments,pruneComplete,saved?,cand? := some c,guard? := some b.guard,seed?
+      hasPreComponent := !p.isConstOf ``True,hasConcComponent := !q.isConstOf ``True
+      rPreExpr? := some p,rConcExpr? := some q,rawPreExpr? := some b.h,rawConcExpr? := some b.k,
+      hPreEqv? := some hp,hConcEqv? := some hq } : ExactBranchData)
+  let mut frame ← Domain.assemble xs rawIff
+  if let some pa ← Domain.inject? (xs.map (·.a)) aProofs then
+    let ka ← Domain.certify "proved_A" frame.a pa
+    frame := {frame with links := frame.links.push ka}
+  if aNeg.size == cands.size then
+    let (_,na) ← mkOrElimArray aNeg (mkConst ``False)
+    let ka ← Domain.certify "refuted_A" (mkNot frame.a) na
+    frame := {frame with links := frame.links.push ka}
+  let (inside,r,eqv) ← assemblePrunedOr rows rows
+  unless ← safeDefEq inside frame.internal do throwError "misaligned domain assembly"
+  let targetIffR ← mkIffTrans frame.bi eqv
+  let lift ← withLocalDeclD `hb frame.b fun h => mkLambdaFVars #[h] (mkApp frame.le (mkApp frame.bl h))
+  finalizeExactResidual .domain s1Raw s2Raw rows frame.b lift r targetIffR
+    (resAstSize frame.one) (resAstSize rawIff) "residual_exact_domain" "residual_suff_exact_domain" cfg (some frame)
 
 /-- Try building an `EXACT` residual against `Target_con` (ACE Def 2.1). -/
 def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
@@ -594,7 +815,8 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
   if !(← safeDefEq assembledTarget targetCon) then
     return none
 
-  finalizeExactResidual .contract s1Raw s2Raw cleanDatas targetCon targetToRaw rExpr targetIffR sizeCap rawSz
+  let cap := if (← IO.getEnv "LEANDIFF_TARGET") == some "A" then resAstSize targetCon else sizeCap
+  finalizeExactResidual .contract s1Raw s2Raw cleanDatas targetCon targetToRaw rExpr targetIffR cap rawSz
     "residual_exact_contract" "residual_suff_exact_contract" cfg
 
 /-- Try building an `EXACT` residual against `Target_log` (pointwise equivalence disjunction). -/
@@ -729,6 +951,10 @@ private def buildExactResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     (cands : Array AlignedCandidate) (allComplete : Bool) (sizeCap rawSz : Nat)
     (cfg : GenerationOptions := {}) :
     TermElabM (Option (ResidualReduction × Expr × Expr)) := do
+  if cfg.domain.isSome then
+    return ← buildExactDomainResidual s1Raw s2Raw h1Canon h2Canon cands allComplete cfg
+  if (← IO.getEnv "LEANDIFF_TARGET") == some "A" then
+    return ← buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz cfg
   let con? ← buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz cfg
   let log? ← buildExactLogicalResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz
   match con?, log? with
@@ -1419,7 +1645,8 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
   let s2Raw ← instantiateMVars s2Raw
   let rawSz := resAstSize (mkIffExpr s1Raw s2Raw)
 
-  if baseRes.verdict == .equivalent then
+  let auditA ← pass2EntryEnabled "LEANDIFF_AUDIT_A" false
+  if !auditA && baseRes.verdict == .equivalent then
     return ({
       status := .trivialTrue
       residualStmt := some "True"
@@ -1428,7 +1655,7 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
       alignmentComplete := true
     }, none)
 
-  if !isClosedOpenVerdict baseRes.verdict then
+  if !auditA && !isClosedOpenVerdict baseRes.verdict then
     return ({
       status := .notApplicable
       rawAstNodes := rawSz
@@ -1449,7 +1676,9 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
         let cfg : GenerationOptions := {
           evidence := if ← pass2EntryEnabled "LEANDIFF_REUSE" true then evidence else #[]
           oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
-          rules := ← readExactRules }
+          rules := ← readExactRules
+          domain := ← readDomainMode
+          auditA }
         let exact? ← buildExactResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz cfg
         let lossy? ← buildLossyResidual s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon cands effComplete closedImp? sizeCap rawSz
         match exact?, lossy? with
