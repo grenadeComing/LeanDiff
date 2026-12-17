@@ -1625,7 +1625,8 @@ def computeBranchSizeCap (s1Raw s2Raw : Expr) (cands : Array AlignedCandidate) :
     cap := min cap (min (resAstSize conBranch) (resAstSize logBranch))
   return cap
 
-private def isClosedOpenVerdict : Verdict → Bool
+/-- Only these verdicts receive canonical inputs for residual generation in Engine. -/
+def Verdict.isResidualOpen : Verdict → Bool
   | .unknown | .impliesLeftOnly | .impliesRightOnly => true
   | _ => false
 
@@ -1645,8 +1646,9 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
   let s2Raw ← instantiateMVars s2Raw
   let rawSz := resAstSize (mkIffExpr s1Raw s2Raw)
 
-  let auditA ← pass2EntryEnabled "LEANDIFF_AUDIT_A" false
-  if !auditA && baseRes.verdict == .equivalent then
+  -- Closed verdicts may carry raw statements and reflexive placeholders.
+  -- A diagnostic may never opt these statements into residual generation.
+  if baseRes.verdict == .equivalent then
     return ({
       status := .trivialTrue
       residualStmt := some "True"
@@ -1655,7 +1657,7 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
       alignmentComplete := true
     }, none)
 
-  if !auditA && !isClosedOpenVerdict baseRes.verdict then
+  if !baseRes.verdict.isResidualOpen then
     return ({
       status := .notApplicable
       rawAstNodes := rawSz
@@ -1678,7 +1680,7 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
           oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
           rules := ← readExactRules
           domain := ← readDomainMode
-          auditA }
+          auditA := ← readAuditA }
         let exact? ← buildExactResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz cfg
         let lossy? ← buildLossyResidual s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon cands effComplete closedImp? sizeCap rawSz
         match exact?, lossy? with

@@ -307,7 +307,7 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "")
           oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
           rules := ← readExactRules
           domain := ← if arm == "residual" then readDomainMode else pure none
-          auditA := ← pass2EntryEnabled "LEANDIFF_AUDIT_A" false
+          auditA := ← readAuditA
           stats := some stats }
         IO.println s!"@@ARM_START {sampleId} {arm}"
         (← IO.getStdout).flush

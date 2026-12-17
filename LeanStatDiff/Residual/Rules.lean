@@ -170,9 +170,13 @@ def readDomainMode : IO (Option DomainMode) := do
   | "B_BASIC" => return some .basic
   | _ => throw (IO.userError "Unrecognized LEANDIFF_TARGET")
 
+/-- Reuse available separation proofs for an additional ¬A on an eligible B target.
+    A certified ¬B still implies ¬A when this optional diagnostic is off. -/
+def readAuditA : IO Bool := pass2EntryEnabled "LEANDIFF_AUDIT_A" true
+
 structure GenerationOptions where
   domain : Option DomainMode := none
-  auditA : Bool := false
+  auditA : Bool := true
   generateOnly : Bool := false
   traceId? : Option String := none
   evidence : Array CandidateEvidence := #[]

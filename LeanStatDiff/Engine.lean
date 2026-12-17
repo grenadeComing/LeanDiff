@@ -1219,7 +1219,7 @@ private def compareExprsCollecting (s1 s2 : Expr) (leftLabel : Option String := 
   let pending ← searchStatements facts trace evidence s1Raw s2Raw (some lLbl) (some rLbl)
   let baseRes ← enforceCertifiedResult s1RawOrig s2RawOrig pending
   let (s1RawRes, s1Canon, h1Canon, s2RawRes, s2Canon, h2Canon, lvlAlignComplete) ← do
-    if baseRes.verdict == .unknown || baseRes.verdict == .impliesLeftOnly || baseRes.verdict == .impliesRightOnly then
+    if baseRes.verdict.isResidualOpen then
       let (c1, p1) ← canonicalizeStmtWithProof s1Raw
       let (c2, p2) ← canonicalizeStmtWithProof s2Raw
       let (bijs, substTrunc) ← discoverBinderLevelSubstsWithStatus c1 c2 false

@@ -611,9 +611,7 @@ def evaluateBatchRowDetailed (baseEnv : Environment) (row : BatchInputRow)
     try
       let act : TermElabM (DiffResult × Option (Expr × Expr) × Option Bool × Option String × Option Bool × Option String) := do
         let (res, rPair?) ← compareExprsWithResidualProof ty1 ty2 none none (some diag)
-        let isOpen :=
-          res.verdict == Verdict.unknown || res.verdict == Verdict.impliesLeftOnly || res.verdict == Verdict.impliesRightOnly
-        if evalDownstream && isOpen then
+        if evalDownstream && res.verdict.isResidualOpen then
           let ty1G ← generalizeUniverseMVars ty1
           let ty2G ← generalizeUniverseMVars ty2
           let rawIffGoal := mkApp2 (Lean.mkConst ``Iff) ty1G ty2G

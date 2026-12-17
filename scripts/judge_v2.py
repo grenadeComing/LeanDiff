@@ -1,18 +1,24 @@
 """Frozen-v1 judge prompt with modular v2 evidence in the tool-output block."""
-from scripts.report_v2 import SECTIONS, normalize, recorded_residual_refutation, render
+from scripts.report_v2 import SECTIONS, domain_outcome, normalize, recorded_residual_refutation, render
 
 SYSTEM_PROMPT = "You are a Lean 4 and mathematics expert. Follow the user's instructions carefully."
+
+
+def report_sections(record):
+    """Include a residual by default only when it gives a certified comparison."""
+    s = record.get("structural_diff") or record.get("structuralDiff") or {}
+    rr = normalize(s.get("residual") or record.get("residual") or {})
+    if (rr.get("refute_status") == "REFUTED_IN_DOMAIN" and recorded_residual_refutation(rr)
+            or domain_outcome(rr) == "PROVED"):
+        return None
+    return [key for key in SECTIONS if key != "residual"]
 
 
 def build_prompt(statement_a, statement_b, record, *, reference_side, sections=None, header=None):
     if reference_side not in ("A", "B"):
         raise ValueError("reference_side must be A or B")
     if sections is None:
-        s = record.get("structural_diff") or record.get("structuralDiff") or {}
-        rr = normalize(s.get("residual") or record.get("residual") or {})
-        refuted = rr.get("refute_status") == "REFUTED_IN_DOMAIN" and recorded_residual_refutation(rr)
-        if not refuted:
-            sections = [key for key in SECTIONS if key != "residual"]
+        sections = report_sections(record)
     report = render(record, sections=sections, compact=True) if record.get("status", "OK") == "OK" else ""
     first, second = (statement_a, statement_b) if reference_side == "A" else (statement_b, statement_a)
     other = "B" if reference_side == "A" else "A"

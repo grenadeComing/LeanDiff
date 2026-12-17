@@ -41,3 +41,16 @@ See [the domain specification and plugin interfaces](../../docs/V3_DOMAIN.md). T
 On Linux use the Stage 2 controls, a fixed typed cache, 14 workers per arm and identical cost-balanced shards. Set `LEANDIFF_GATE_TRACE=1`, `LEANDIFF_AUDIT_A=1` and `LEANDIFF_EXACT_RULES=G2,G3,G4,EQ,SHARED`. Run `--arm residual` independently with each value in `gate3.MODES`. No export or model call occurs in these timed arms. Save and verify the archive, then run `python3 -B scripts/gates/gate3.py O fixed.jsonl REVIEW`. The 39 mixed cases are single-match rows with both components surviving in the original v2 open set, determined from its `R_AND_CONGR` trace. The cohort never depends on a v3 outcome.
 
 All comparisons retain the wall-clock cutoff, report timeouts per arm and compare losses on common completions. Inspect the pre-solve generation log independently from the completed outcome. The archived alignment manifest is diagnostic only. Proof transport uses the actual Lean terms. Historical price and timing calculations in `budget.py` read only local metadata and make no requests.
+
+## Main entry point and §6.1 smoke test
+
+Use a fresh output folder and the fixed 683-row JSONL as a read-only fixture source. Set `PROJECT` to the original checkout containing the v2 offline prompt helpers and baseline files.
+
+```sh
+LEAN_NUM_THREADS=2 lake build stat-diff
+python3 -B scripts/gates/main_smoke.py "$FIXED" "$OUT"
+python3 -B -m scripts.gates.check_main "$OUT" "$PROJECT"
+python3 -B -m unittest discover -s tests -p 'test_report*.py'
+```
+
+The runner selects ten real cases and three closed controls. It clears inherited LeanDiff switches, starts at most three single-threaded native processes and uses no evidence cache. It compares default behavior with explicit audit settings in batch mode. It checks the default cases and three additional `B_BASIC` runs through `compare` as well. The checker compares verdicts, statement truth, logical relations, full structural and residual records and all rendered conditions at the two entry points. The v2 prompt helpers supply offline controls for the conditions that have unchanged selection rules. The v3 arm builder handles pending guarded comparisons. Model requests and the legacy drivers' main functions are excluded. Inspect `smoke.csv`, `reports.jsonl` and `summary.json` in the output folder.
