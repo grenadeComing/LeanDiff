@@ -6,6 +6,7 @@ import LeanStatDiff.Decompose
 import LeanStatDiff.Prover
 import LeanStatDiff.Counterexample
 import LeanStatDiff.Reconstruct
+import LeanStatDiff.Residual.Evidence
 
 namespace LeanStatDiff
 
@@ -119,6 +120,55 @@ theorem res_imp_iff_refl_true (P₁ P₂ Q₁ Q₂ : Prop) (hPre : P₂ → P₁
 theorem res_drop_imp_guard (P R : Prop) : R → (P → R) :=
   fun hR _ => hR
 
+theorem res_keep_converse {A B : Prop} (h : A → B) : (A ↔ B) ↔ (B → A) :=
+  ⟨Iff.mpr, fun g => ⟨h,g⟩⟩
+
+theorem res_keep_forward {A B : Prop} (h : B → A) : (A ↔ B) ↔ (A → B) :=
+  ⟨Iff.mp, fun g => ⟨g,h⟩⟩
+
+theorem res_keep_under {G A B : Prop} (h : G → A → B) :
+    (G → (A ↔ B)) ↔ (G → B → A) :=
+  ⟨fun p g => (p g).mpr, fun q g => ⟨h g,q g⟩⟩
+
+theorem res_keep_under_rev {G A B : Prop} (h : G → B → A) :
+    (G → (A ↔ B)) ↔ (G → A → B) :=
+  ⟨fun p g => (p g).mp, fun q g => ⟨q g,h g⟩⟩
+
+theorem res_project_forward {A B C D U V : Prop} (a : A ↔ C ∧ U)
+    (b : B ↔ D ∧ V) (h : A → B) : C → U → V :=
+  fun c u => (b.mp (h (a.mpr ⟨c,u⟩))).2
+
+theorem res_project_backward {A B C D U V : Prop} (a : A ↔ C ∧ U)
+    (b : B ↔ D ∧ V) (cd : C ↔ D) (h : B → A) : C → V → U :=
+  fun c v => (a.mp (h (b.mpr ⟨cd.mp c,v⟩))).2
+
+structure GenerationStats where
+  closed : Array String := #[]
+  oneWay : Array String := #[]
+  negative : Array String := #[]
+  searchedNeg : Array String := #[]
+  iffHits : Array String := #[]
+  checkedPoints : Array String := #[]
+  refuteCalls : Nat := 0
+  simplifyCalls : Nat := 0
+  searchMs : Nat := 0
+  deriving Inhabited, ToJson
+
+structure GenerationOptions where
+  evidence : Array CandidateEvidence := #[]
+  oneWay : Bool := false
+  stats : Option (IO.Ref GenerationStats) := none
+  deriving Inhabited
+
+def GenerationOptions.record (cfg : GenerationOptions) (f : GenerationStats → GenerationStats) : IO Unit :=
+  if let some ref := cfg.stats then ref.modify f else pure ()
+
+/-- Already verified negation of the complete branch, possibly at level zero. -/
+structure BranchSeparation where
+  proof : Expr
+  fact : DirectionProof
+  deriving Inhabited
+
 /-! ## Explicit Finite Rule Table (`docs/RESIDUAL_SPEC.md` §3) -/
 
 inductive RuleProgress where
@@ -127,6 +177,7 @@ inductive RuleProgress where
   deriving Repr, BEq, DecidableEq, Inhabited
 
 inductive RuleId where
+  | rKeepDirection
   | rForallCongr
   | rExistsCongr
   | rAndCongr
@@ -154,6 +205,7 @@ inductive RuleId where
   deriving Repr, BEq, DecidableEq, Inhabited
 
 def RuleId.toCode : RuleId → String
+  | .rKeepDirection => "E_KEEP_DIRECTION"
   | .rForallCongr               => "R_FORALL_CONGR"
   | .rExistsCongr               => "R_EXISTS_CONGR"
   | .rAndCongr                  => "R_AND_CONGR"
@@ -181,6 +233,7 @@ def RuleId.toCode : RuleId → String
 
 /-- 1-to-1 specification table mapping each `RuleId` to `(exactness, progress, lemmaName)`. -/
 def RuleId.spec : RuleId → (ResidualExactness × RuleProgress × Name)
+  | .rKeepDirection => (.exact, .elimination, ``res_keep_under)
   | .rForallCongr               => (.exact, .traversal,   ``res_forall_congr)
   | .rExistsCongr               => (.exact, .traversal,   ``res_exists_congr)
   | .rAndCongr                  => (.exact, .traversal,   ``res_and_congr)
@@ -207,6 +260,7 @@ def RuleId.spec : RuleId → (ResidualExactness × RuleProgress × Name)
   | .rPeelTermCongr             => (.lossy, .elimination, ``congrArg)
 
 private def allRulesList : List RuleId := [
+  .rKeepDirection,
   .rForallCongr, .rExistsCongr, .rAndCongr, .rOrCongr, .rNotCongr, .rUnitNorm,
   .rPruneRefutedDisjunct, .rCancelEquivComponent, .rCancelSharedConjunct,
   .rFactorSharedPremise, .rDropProvableGuard, .rDropUnusedNonemptyBinder, .rDropWitnessedGuardBinder,
@@ -284,6 +338,15 @@ def mkAndExpr (a b : Expr) : Expr :=
 
 def mkOrExpr (a b : Expr) : Expr :=
   mkApp2 (Lean.mkConst ``Or) a b
+
+/-- An eliminated variable cannot justify its own elimination. Reject references
+    to later local declarations too, including instances depending on that variable. -/
+def closesOverPrefix (x : Expr) (terms : Array Expr) : MetaM Bool := do
+  if terms.any fun e => e.hasLooseBVars || e.hasMVar || e.containsFVar x.fvarId! then return false
+  let cutoff := (← x.fvarId!.getDecl).index
+  for d in (← getLCtx) do
+    if d.index > cutoff && terms.any (·.containsFVar d.fvarId) then return false
+  return true
 
 /-- Unit-normal implication constructor preventing `True → Q` or `P → True` wrappers. -/
 def mkImpSmart (ante body : Expr) : MetaM Expr := do
@@ -378,6 +441,7 @@ structure ExactBranchData where
   pruneReason?     : Option String := none
   pruneAssignments : Array BindingAssignment := #[]
   pruneComplete    : Bool := false
+  saved?           : Option BranchSeparation := none
   cand?            : Option AlignedCandidate := none
   hasPreComponent  : Bool := false
   hasConcComponent : Bool := false

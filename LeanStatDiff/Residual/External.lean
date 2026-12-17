@@ -1,3 +1,4 @@
+import LeanStatDiff.Residual.Offline
 import LeanStatDiff.Residual.Export
 import LeanStatDiff.Residual.Generate
 
@@ -151,7 +152,18 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
       let setupMs := tSetup1 - tSetup0
       let enablePass2 ← pass2EntryEnabled "LEANDIFF_PASS2_RESIDUAL" true
 
-      if arm == "direct" then
+      if arm == "evidence" then
+        IO.println s!"@@ARM_START {sampleId} evidence"
+        (← IO.getStdout).flush
+        let t0 ← IO.monoMsNow
+        let ev ← Offline.prepare cands sampleId true
+        let t1 ← IO.monoMsNow
+        return some ({
+          arm, status := "OK", numMatchings := cands.size, alignmentComplete := effComplete,
+          rawIffAstNodes := rawSz, targetAstNodes := targetSz, targetStmt? := some targetPp,
+          diagnostics := toJson (ev.map CandidateEvidence.summary), setupMs, armMs := t1 - t0
+        } : ExpBArmResult)
+      else if arm == "direct" then
         IO.println s!"@@ARM_START {sampleId} direct"
         (← IO.getStdout).flush
         let t0 ← IO.monoMsNow
@@ -276,11 +288,23 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
         } : ExpBArmResult)
 
       else if arm == "residual" || arm == "logical" then
+        let reuse := arm == "residual" && (← pass2EntryEnabled "LEANDIFF_REUSE" true)
+        let te ← IO.monoMsNow
+        let ev ← if reuse then Offline.prepare cands sampleId false else pure #[]
+        let evidenceMs := (← IO.monoMsNow) - te
+        let stats ← IO.mkRef ({} : GenerationStats)
+        let cfg : GenerationOptions := {
+          evidence := ev
+          oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
+          stats := some stats }
         IO.println s!"@@ARM_START {sampleId} {arm}"
         (← IO.getStdout).flush
         let t0 ← IO.monoMsNow
-        let build := if arm == "logical" then buildExactLogicalResidual else buildExactContractResidual
-        let exact? ← build s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz
+        let exact? ← if arm == "logical" then
+            buildExactLogicalResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz
+          else buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz cfg
+        let diagnostics := Json.mkObj [("evidence_ms",toJson evidenceMs),
+          ("generation",toJson (← stats.get)), ("evidence",toJson (ev.map CandidateEvidence.summary))]
         let t1 ← IO.monoMsNow
         match exact? with
         | some (rr, _rExpr, _suffPrf) =>
@@ -293,11 +317,14 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
           let provedNegT := rr.exactRefuteCert.isSome
           let hasConcreteWitness := rr.negative.concreteWitness?.isSome
           let certificates := #[rr.exactTargetCert,rr.sufficiencyCert,rr.exactProveCert,rr.exactRefuteCert].filterMap id
+          let proofNames := ((rr.exactRefuteCert.bind (·.proofExpr)).map (·.getUsedConstants)).getD #[]
+          let iffLemmas := proofNames.filter fun n => n.toString.contains "ce_iff_disagree_"
+          let diagnostics := diagnostics.setObjVal! "iff_refuter_lemmas" (toJson (iffLemmas.map toString))
           return some ({
             arm, status := "OK", numMatchings := cands.size, alignmentComplete := effComplete,
             rawIffAstNodes := rawSz, targetAstNodes := targetSz,
             residualAstNodes? := rr.residualAstNodes,
-            provedNegT, negative := rr.negative, hasConcreteWitness, certificates, provedTarget := rr.exactProveCert.isSome,
+            diagnostics, provedNegT, negative := rr.negative, hasConcreteWitness, certificates, provedTarget := rr.exactProveCert.isSome,
             allBranchesWitnessed := rr.allBranchesWitnessed,
             refuteStatus? := rr.refuteStatus,
             refuteSource? := rr.refuteSource,
@@ -313,7 +340,7 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
           } : ExpBArmResult)
         | none =>
           return some ({
-            arm, status := "NO_EXACT_RESIDUAL", numMatchings := cands.size, alignmentComplete := effComplete,
+            arm, diagnostics, status := "NO_EXACT_RESIDUAL", numMatchings := cands.size, alignmentComplete := effComplete,
             rawIffAstNodes := rawSz, targetAstNodes := targetSz,
             targetStmt? := some targetPp, setupMs, armMs := t1 - t0
           } : ExpBArmResult)

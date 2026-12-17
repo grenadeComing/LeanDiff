@@ -22,6 +22,9 @@ emit('cohorts.jsonl',(dict(sample_id=i,dev=i in pilot,nondev=i not in pilot,clea
 want="test_1262 test_0563 test_0530 test_0805 test_1145 test_0923 test_0486 0518 2401 0230 0647 0739 0677 Imo2003P1-2 orig_vs_ver_360".split()
 ids=["frx_pair_formalrx_"+i if i.isdigit() else i for i in want]
 emit("real15.jsonl",[fixed[i] for i in ids])
+herstein=[r for r in fixed.values() if r["problem_id"]=="Herstein|exercise_2_7_7"]
+assert len(herstein)==5 and any(r["sample_id"]=="test_0596" for r in herstein)
+emit("herstein.jsonl",herstein)
 or_id="frx_pair_formalrx_3741"
 logic=[d[or_id] for p in (base/"leandiff_v2_evals/07_formalrx/shards").glob("in_*.jsonl") if or_id in (d:=read(p))]
 assert len(logic)==1

@@ -21,6 +21,22 @@ structure WitnessCert where
   pass2Sources : Array String := #[]
   deriving Inhabited
 
+/-- Typed witness from a successful search. Only closed, rechecked terms may cross
+    an alignment boundary. Display strings never serve as evidence. -/
+structure WitnessPoint where
+  args : Array Expr
+  proof : Expr
+  deriving Inhabited
+
+abbrev PointSink := IO.Ref (Option WitnessPoint)
+
+def rememberPoint (out? : Option PointSink) (w : WitnessCert) : MetaM Unit := do
+  let some out := out? | return
+  let args ← w.args.mapM instantiateMVars
+  let proof ← instantiateMVars w.proofTerm
+  if (args.push proof).any fun e => e.hasMVar || e.hasLooseBVars || e.hasFVar then return
+  out.set (some ⟨args,proof⟩)
+
 /-- Each comparison owns its diagnostics, including when it shares an imported environment. -/
 initialize pass2DiagExt : EnvExtension (Option (IO.Ref Pass2Diag)) ← registerEnvExtension (pure none)
 
@@ -1199,7 +1215,7 @@ private def liftWitnessToNegStmt (s : Expr) (v : DecomposedView) (w : WitnessCer
   return liftedOpt
 
 /-- Try to refute closed universal statement `s` and return `(label, assignments, binderValues, proofTerm : ¬s)` verified in Lean's kernel. -/
-def tryRefuteStatementCertDetailed (s : Expr) :
+def tryRefuteStatementCertDetailed (s : Expr) (point? : Option PointSink := none) :
     TermElabM (Option (String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
   let witnessOpt ← forallTelescope s fun fvars body => do
     let v ← buildDecomposedView fvars body
@@ -1211,7 +1227,9 @@ def tryRefuteStatementCertDetailed (s : Expr) :
       else
         mkApp2 (mkConst ``And) v.preExpr (mkApp (mkConst ``Not) v.concExpr)
     let some w ← findSatisfyingWitnessCert v.bindersInOrder negAtX 0 | return none
-    liftWitnessToNegStmt s v w
+    let result ← liftWitnessToNegStmt s v w
+    if result.isSome then rememberPoint point? w
+    return result
   if witnessOpt.isSome then
     return witnessOpt
   let negS := mkApp (mkConst ``Not) s
@@ -1221,7 +1239,7 @@ def tryRefuteStatementCertDetailed (s : Expr) :
   return none
 
 /-- Pass-2 witness-only closed statement refutation (invoked strictly after complete frozen refutation fails). -/
-def tryRefuteStatementPass2CertDetailed (s : Expr) :
+def tryRefuteStatementPass2CertDetailed (s : Expr) (point? : Option PointSink := none) :
     TermElabM (Option (String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
   forallTelescope s fun fvars body => do
     let v ← buildDecomposedView fvars body
@@ -1234,22 +1252,22 @@ def tryRefuteStatementPass2CertDetailed (s : Expr) :
         mkApp2 (mkConst ``And) v.preExpr (mkApp (mkConst ``Not) v.concExpr)
     let some w ← findSatisfyingWitnessPass2Cert v.bindersInOrder negAtX 0 | return none
     match ← liftWitnessToNegStmt s v w with
-    | some hit => return some hit
+    | some hit => rememberPoint point? w; return some hit
     | none =>
       recordPass2CertLiftFailure
       return none
 
 /-- Pass-2 closed statement refutation with `Level.zero` specialization retry (invoked strictly after frozen flow fails). -/
-def tryRefuteStatementPass2WithSpecDetailed (s : Expr) :
+def tryRefuteStatementPass2WithSpecDetailed (s : Expr) (point? : Option PointSink := none) :
     TermElabM (Option (Expr × Bool × String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s then
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s point? then
     return some (s, false, lbl, assigns, wbVals, prf)
   if (collectLevelParams {} s).params.isEmpty then
     return none
   let s0 := groundLevelParamsToZero s
   if s0 == s then
     return none
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s0 then
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementPass2CertDetailed s0 point? then
     return some (s0, true, lbl, assigns, wbVals, prf)
   return none
 
@@ -1269,17 +1287,18 @@ universe-polymorphic `s`, specializes universe parameters via `groundLevelParams
 returning `(sEff, usedSpec, label, assignments, binderValues, proofTerm : ¬sEff)`.
 Only when `enablePass2 = true` and the entire frozen flow fails does it launch Pass-2 (original level, then `Level.zero`).
 -/
-def tryRefuteStatementWithSpecDetailed (s : Expr) (enablePass2 : Bool := false) :
+def tryRefuteStatementWithSpecDetailed (s : Expr) (enablePass2 : Bool := false)
+    (point? : Option PointSink := none) :
     TermElabM (Option (Expr × Bool × String × Array BindingAssignment × Array WitnessBinderVal × Expr)) := do
-  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s then
+  if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s point? then
     return some (s, false, lbl, assigns, wbVals, prf)
   let hasLvlParams := !(collectLevelParams {} s).params.isEmpty
   let s0 := if hasLvlParams then groundLevelParamsToZero s else s
   if hasLvlParams && s0 != s then
-    if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s0 then
+    if let some (lbl, assigns, wbVals, prf) ← tryRefuteStatementCertDetailed s0 point? then
       return some (s0, true, lbl, assigns, wbVals, prf)
   if !enablePass2 then
     return none
-  tryRefuteStatementPass2WithSpecDetailed s
+  tryRefuteStatementPass2WithSpecDetailed s point?
 
 end LeanStatDiff

@@ -62,9 +62,54 @@ structure PredDiff where
   qTaut    : Bool
   pqImp?   : Option (Expr × Expr) := none   -- `(∀ x⃗, p → q, prf)`
   qpImp?   : Option (Expr × Expr) := none   -- `(∀ x⃗, q → p, prf)`
+  pointPQ? : Option WitnessPoint := none
+  pointQP? : Option WitnessPoint := none
   witPQ?   : Option (String × Array BindingAssignment × Expr × Expr) := none -- `(label, assigns, ¬(∀ x⃗, p → q), prf)`
   witQP?   : Option (String × Array BindingAssignment × Expr × Expr) := none -- `(label, assigns, ¬(∀ x⃗, q → p), prf)`
   deriving Inhabited
+
+inductive EvidenceComponent where
+  | premise | unconditional | shared
+  deriving BEq, Inhabited, ToJson, FromJson
+
+/-- Only closed terms cross the alignment boundary. A consumer rebuilds the type and
+    rechecks the proof in its own environment before using any of the fields. -/
+structure DirectionProof where
+  component : EvidenceComponent
+  reverse : Bool
+  negative : Bool
+  goal : Expr
+  proof : Expr
+  label : String := ""
+  point? : Option WitnessPoint := none
+  pointAxioms : Array String := #[]
+  assignments : Array BindingAssignment := #[]
+  specialized : Bool := false
+  axioms : Array String := #[]
+  deriving Inhabited
+
+structure CandidateEvidence where
+  facts : Array DirectionProof := #[]
+  deriving Inhabited
+
+abbrev EvidenceSink := IO.Ref (Array CandidateEvidence)
+
+private def PredDiff.closedFacts (d : PredDiff) (part : EvidenceComponent) : MetaM (Array DirectionProof) := do
+  let mut facts := #[]
+  for reverse in #[false,true] do
+    let keep (neg : Bool) (g p : Expr) (label : String) (assignments : Array BindingAssignment) :
+        MetaM (Option DirectionProof) := do
+      let g ← instantiateMVars g
+      let p ← instantiateMVars p
+      if g.hasFVar || g.hasMVar || g.hasLooseBVars || p.hasFVar || p.hasMVar || p.hasLooseBVars then return none
+      let some axs ← verifyInKernelWithAxioms g p | return none
+      return some { component := part, reverse, negative := neg, goal := g, proof := p, label, assignments, axioms := axs }
+    if let some (g,p) := (if reverse then d.qpImp? else d.pqImp?) then
+      if let some f ← keep false g p "" #[] then facts := facts.push f
+    if let some (lbl,xs,g,p) := (if reverse then d.witQP? else d.witPQ?) then
+      if let some f ← keep true g p lbl xs then
+        facts := facts.push {f with point? := if reverse then d.pointQP? else d.pointPQ?}
+  return facts
 
 private def isArithGlueHead (n : Name) : Bool :=
   n == ``HAdd.hAdd || n == ``HSub.hSub || n == ``HMul.hMul || n == ``HDiv.hDiv ||
@@ -155,7 +200,8 @@ private def mkNegPreTwoImpProof (vars : Array Expr) (pre lhs rhs : Expr) (wArgs 
 /--
 Refute universal implication `∀ vars, lhs → rhs` via the unified concrete-level witness search.
 -/
-private def refuteUniversalOneImpWithSpec (vars : Array Expr) (lhs rhs : Expr) :
+private def refuteUniversalOneImpWithSpec (vars : Array Expr) (lhs rhs : Expr)
+    (point? : Option PointSink := none) :
     TermElabM (Option (String × Array BindingAssignment × Expr × Expr)) := do
   let enableP2 ← pass2EntryEnabled "LEANDIFF_PASS2_COMPONENT" true
   let witTarget := mkApp2 (mkConst ``And) lhs (mkApp (mkConst ``Not) rhs)
@@ -166,12 +212,14 @@ private def refuteUniversalOneImpWithSpec (vars : Array Expr) (lhs rhs : Expr) :
     let rhsEff := (witEff.getArg! 1).getArg! 0
     let some (g, p) ← mkNegUniversalProof varsEff lhsEff rhsEff true wc.args wc.proofTerm | return none
     if wc.fromPass2 && !(← verifyInKernel g p) then return none
+    rememberPoint point? wc
     return some (wc.label, wc.assignments, g, p)) (enablePass2 := enableP2)
 
 /--
 Refute universal guarded implication `∀ vars, ctx → lhs → rhs` via the unified concrete-level witness search.
 -/
-private def refuteUniversalPreTwoImpWithSpec (vars : Array Expr) (ctx lhs rhs : Expr) :
+private def refuteUniversalPreTwoImpWithSpec (vars : Array Expr) (ctx lhs rhs : Expr)
+    (point? : Option PointSink := none) :
     TermElabM (Option (String × Array BindingAssignment × Expr × Expr)) := do
   let enableP2 ← pass2EntryEnabled "LEANDIFF_PASS2_COMPONENT" true
   let witTarget := mkApp2 (mkConst ``And) (mkApp2 (mkConst ``And) ctx lhs) (mkApp (mkConst ``Not) rhs)
@@ -184,6 +232,7 @@ private def refuteUniversalPreTwoImpWithSpec (vars : Array Expr) (ctx lhs rhs : 
     let rhsEff := (witEff.getArg! 1).getArg! 0
     let some (g, p) ← mkNegPreTwoImpProof varsEff ctxEff lhsEff rhsEff wc.args wc.proofTerm | return none
     if wc.fromPass2 && !(← verifyInKernel g p) then return none
+    rememberPoint point? wc
     return some (wc.label, wc.assignments, g, p)) (enablePass2 := enableP2)
 
 structure SubjectAbstractionHit where
@@ -377,25 +426,44 @@ private def comparePredicatesCert (vars : Array Expr) (p q : Expr) (relevantImp 
   if pqImp?.isSome && qpImp?.isSome then
     return { status := "equivalent", pTaut, qTaut, pqImp?, qpImp? }
 
-  let buildSepWitness (lhs rhs : Expr) :
+  let buildSepWitness (lhs rhs : Expr) (point : PointSink) :
       TermElabM (Option (String × Array BindingAssignment × Expr × Expr)) := do
     if !searchWitness then return none
     if ctxHyps.isEmpty then
-      refuteUniversalOneImpWithSpec vars lhs rhs
+      refuteUniversalOneImpWithSpec vars lhs rhs (some point)
     else
-      refuteUniversalPreTwoImpWithSpec vars (mkAndArray ctxHyps) lhs rhs
+      refuteUniversalPreTwoImpWithSpec vars (mkAndArray ctxHyps) lhs rhs (some point)
 
-  let witPQ? ← if pqImp?.isSome then pure none else buildSepWitness p q
-  let witQP? ← if qpImp?.isSome then pure none else buildSepWitness q p
+  let pq ← IO.mkRef none
+  let qp ← IO.mkRef none
+  let witPQ? ← if pqImp?.isSome then pure none else buildSepWitness p q pq
+  let witQP? ← if qpImp?.isSome then pure none else buildSepWitness q p qp
+  let status :=
+    if pqImp?.isSome && witQP?.isSome then "left_stronger"
+    else if qpImp?.isSome && witPQ?.isSome then "right_stronger"
+    else if witPQ?.isSome && witQP?.isSome then "incomparable"
+    else "unknown"
+  return { status, pTaut, qTaut, pqImp?, qpImp?, witPQ?, witQP?,
+           pointPQ? := ← pq.get, pointQP? := ← qp.get }
 
-  if pqImp?.isSome && witQP?.isSome then
-    return { status := "left_stronger", pTaut, qTaut, pqImp?, witQP? }
-  if qpImp?.isSome && witPQ?.isSome then
-    return { status := "right_stronger", pTaut, qTaut, qpImp?, witPQ? }
-  if witPQ?.isSome && witQP?.isSome then
-    return { status := "incomparable", pTaut, qTaut, witPQ?, witQP? }
+/-- Both the full engine and the isolated experiment call this comparison exactly
+    once for an alignment. In the engine this replaces the three existing calls. -/
+private def compareComponents (c : AlignedCandidate) (concIso : Bool) (prof : ProveProfile)
+    (doWit : Bool) : TermElabM (PredDiff × PredDiff × PredDiff) := do
+  let vars := c.sharedBinders
+  let dom ← comparePredicatesCert vars c.pre1 c.pre2 false #[] prof doWit
+  let raw ← comparePredicatesCert vars c.conc1 c.conc2 (!concIso) #[] prof doWit
+  let shared ← comparePredicatesCert vars c.conc1 c.conc2 (!concIso) #[mkAndArray #[c.pre1,c.pre2]] prof doWit
+  return (dom,raw,shared)
 
-  return { status := "unknown", pTaut, qTaut, pqImp?, qpImp?, witPQ?, witQP? }
+private def packComponents (dom raw shared : PredDiff) : MetaM CandidateEvidence := do
+  return { facts := (← dom.closedFacts .premise) ++ (← raw.closedFacts .unconditional) ++
+    (← shared.closedFacts .shared) }
+
+def collectCandidateEvidence (c : AlignedCandidate) : TermElabM CandidateEvidence := do
+  let iso ← checkStructuralIso c.conc1 c.conc2
+  let (dom,raw,shared) ← compareComponents c iso .full true
+  packComponents dom raw shared
 
 /-- Assemble closed literal `S₁ → S₂` from `S₁ → c1Form`, domain `Pre₂ → Pre₁`, `conc1 → conc2`, and `S₂ ↔ c2Form`. -/
 private def assembleAlignedImp12 (s1 s2 : Expr) (cand : AlignedCandidate)
@@ -667,7 +735,7 @@ private def evaluateAlignedContractCore (negatives : IO.Ref (Option (Expr × Exp
     (s1Orig s2Orig : Expr) (cand : AlignedCandidate)
     (san1 san2 : SanityWithCert)
     (closedImpCache? : Option (IO.Ref (Option (Option (Expr × Expr × String)) × Option (Option (Expr × Expr × String)))) := none)
-    (needRefute : Bool := true) (fastOnly : Bool := false) :
+    (needRefute : Bool := true) (fastOnly : Bool := false) (sink? : Option EvidenceSink := none) :
     TermElabM CandidateOutcome := do
   let prof : ProveProfile := if fastOnly then .fast else .full
   let doWit : Bool := needRefute && !fastOnly
@@ -1005,9 +1073,10 @@ private def evaluateAlignedContractCore (negatives : IO.Ref (Option (Expr × Exp
               contractCert? := some cert
             }
 
-  let domDiff ← comparePredicatesCert vars cand.pre1 cand.pre2 false #[] prof doWit
-  let rawConcDiff ← comparePredicatesCert vars cand.conc1 cand.conc2 (!concIso) #[] prof doWit
-  let sharedConcDiff ← comparePredicatesCert vars cand.conc1 cand.conc2 (!concIso) #[sharedPre] prof doWit
+  let (domDiff,rawConcDiff,sharedConcDiff) ← compareComponents cand concIso prof doWit
+  if let some sink := sink? then
+    let evidence ← packComponents domDiff rawConcDiff sharedConcDiff
+    sink.modify (·.push evidence)
 
   let domStr :=
     match domDiff.status with
@@ -1529,11 +1598,11 @@ or typeclass constraint of `cand` is kernel-refuted.
 def evaluateAlignedContract (s1Orig s2Orig : Expr) (cand : AlignedCandidate)
     (san1 san2 : SanityWithCert)
     (closedImpCache? : Option (IO.Ref (Option (Option (Expr × Expr × String)) × Option (Option (Expr × Expr × String)))) := none)
-    (needRefute : Bool := true) (fastOnly : Bool := false) :
+    (needRefute : Bool := true) (fastOnly : Bool := false) (sink? : Option EvidenceSink := none) :
     TermElabM CandidateOutcome := do
   let cacheForCand := if cand.levelAlignKind == .exactOrBijective then closedImpCache? else none
   let negatives ← IO.mkRef (none, none)
-  let out ← evaluateAlignedContractCore negatives cand.s1Eff cand.s2Eff cand san1 san2 cacheForCand needRefute fastOnly
+  let out ← evaluateAlignedContractCore negatives cand.s1Eff cand.s2Eff cand san1 san2 cacheForCand needRefute fastOnly sink?
   let outNorm ←
     match cand.levelAlignKind with
     | .exactOrBijective => pure out

@@ -71,7 +71,8 @@ private def proveAndRearrange (orig reordered : Expr) : TermElabM (Option Expr) 
   tryProveWithTacticExpr (mkIffExpr orig reordered) (← `(tactic| tauto)) (8000 * 1000)
 
 /-- Match atomic conjuncts of `p` and `q` in current `LocalContext` and cancel matched prefix via `res_cancel_shared_and`. -/
-private def cancelSharedConjunctsLocal (p q : Expr) :
+private def cancelSharedConjunctsLocal (p q : Expr)
+    (known? : Option (Bool × Expr) := none) :
     TermElabM (Option (Expr × Expr × Array RuleId)) := do
   let cs1 := flattenAnd p
   let cs2 := flattenAnd q
@@ -139,6 +140,14 @@ private def cancelSharedConjunctsLocal (p q : Expr) :
       totalIff ← mkIffTrans totalIff hLift
       innerRest := rest1
       ops := ops.push .rUnitNorm
+    else if let some (rev,proof) := known? then
+      let projected ← if rev then
+          mkAppM ``res_project_backward #[hSplit1,hSplit2,hShared,proof]
+        else mkAppM ``res_project_forward #[hSplit1,hSplit2,proof]
+      let keep ← mkAppM (if rev then ``res_keep_under_rev else ``res_keep_under) #[projected]
+      totalIff ← mkIffTrans totalIff keep
+      innerRest ← if rev then mkArrow rest1 rest2 else mkArrow rest2 rest1
+      ops := ops.push .rKeepDirection
     let mut outProp ← mkImpSmart shared1 innerRest
     if shared1.isConstOf ``True then
       let hUnit ← mkAppM ``res_true_imp_iff #[innerRest]
@@ -174,7 +183,8 @@ private def peelSingleBinderExact (x innerOrig innerSim innerIff : Expr) (ops : 
     if let .some nonemp ← withoutModifyingState (trySynthInstance (← mkAppM ``Nonempty #[xTy])) then
       let dropStep ← mkAppOptM ``res_drop_unused_forall #[some xTy, some nonemp, some innerSim]
       let total ← mkIffTrans liftStep dropStep
-      return (origClosed, innerSim, total, ops.push .rDropUnusedNonemptyBinder)
+      if ← closesOverPrefix x #[innerSim,total] then
+        return (origClosed, innerSim, total, ops.push .rDropUnusedNonemptyBinder)
   if innerSim.isForall && !innerSim.bindingBody!.hasLooseBVars then
     let guard := innerSim.bindingDomain!
     let body := innerSim.bindingBody!
@@ -186,6 +196,7 @@ private def peelSingleBinderExact (x innerOrig innerSim innerIff : Expr) (ops : 
             let qPred ← mkLambdaFVars #[x] guard
             let step ← mkAppOptM ``res_drop_inhabited_guard #[some xTy, some qPred, some body, some w0, some w.proofTerm]
             let tot ← mkIffTrans liftStep step
+            unless ← closesOverPrefix x #[body,tot] do return none
             if ← verifySubgoalProof (mkIffExpr origClosed body) tot then
               return some tot
             return none
@@ -194,7 +205,8 @@ private def peelSingleBinderExact (x innerOrig innerSim innerIff : Expr) (ops : 
   return (origClosed, simClosed, liftStep, ops.push .rForallCongr)
 
 /-- Recursively simplify `(∀ binders[idx..], p ↔ q)` -> `(orig, sim, prf : orig ↔ sim, ops)` preserving exactness. -/
-private partial def peelAndSimplifyForallExact (binders : Array Expr) (idx : Nat) (p q : Expr) :
+private partial def peelAndSimplifyForallExact (binders : Array Expr) (idx : Nat) (p q : Expr)
+    (known? : Option (Bool × Expr) := none) :
     TermElabM (Expr × Expr × Expr × Array RuleId) := do
   if _h : idx >= binders.size then
     let origBody := mkIffExpr p q
@@ -202,22 +214,27 @@ private partial def peelAndSimplifyForallExact (binders : Array Expr) (idx : Nat
       let prfEqv ← mkAppM ``res_true_iff_of_true #[origBody, prfTrue]
       let rule : RuleId := if p.isConstOf ``True && q.isConstOf ``True then .rUnitNorm else .rCancelEquivComponent
       return (origBody, Lean.mkConst ``True, prfEqv, #[rule])
-    if let some (simBody, simIff, ops) ← cancelSharedConjunctsLocal p q then
+    if let some (simBody, simIff, ops) ← cancelSharedConjunctsLocal p q known? then
       return (origBody, simBody, simIff, ops)
+    if let some (rev,proof) := known? then
+      let keep ← mkAppM (if rev then ``res_keep_forward else ``res_keep_converse) #[proof]
+      let other ← if rev then mkArrow p q else mkArrow q p
+      return (origBody,other,keep,#[.rKeepDirection])
     return (origBody, origBody, mkApp (Lean.mkConst ``Iff.refl) origBody, #[])
   else
     let x := binders[idx]!
-    let (innerOrig, innerSim, innerIff, ops) ← peelAndSimplifyForallExact binders (idx + 1) p q
+    let (innerOrig, innerSim, innerIff, ops) ← peelAndSimplifyForallExact binders (idx + 1) p q known?
     peelSingleBinderExact x innerOrig innerSim innerIff ops
 
-private def simplifyUniversallyQuantifiedIff (binders : Array Expr) (p q : Expr) :
+private def simplifyUniversallyQuantifiedIff (binders : Array Expr) (p q : Expr)
+    (known? : Option (Bool × Expr) := none) :
     TermElabM (Expr × Expr × Array RuleId) := do
   let fullGoal ← mkForallFVars binders (mkIffExpr p q)
   if let some prfTrue ← tryProveLocalGoal fullGoal false then
     let prfEqv ← mkAppM ``res_true_iff_of_true #[fullGoal, prfTrue]
     let rule : RuleId := if p.isConstOf ``True && q.isConstOf ``True then .rUnitNorm else .rCancelEquivComponent
     return (Lean.mkConst ``True, prfEqv, #[rule])
-  let (origClosed, simClosed, prfIff, ops) ← peelAndSimplifyForallExact binders 0 p q
+  let (origClosed, simClosed, prfIff, ops) ← peelAndSimplifyForallExact binders 0 p q known?
   if ← safeDefEq origClosed fullGoal then
     return (simClosed, prfIff, ops)
   return (fullGoal, mkApp (Lean.mkConst ``Iff.refl) fullGoal, #[])
@@ -335,7 +352,8 @@ private partial def assemblePrunedOr (items : Array ExactBranchData) (allSurvivo
 /-- Shared finalizer for `buildExactContractResidual` and `buildExactLogicalResidual`. -/
 private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw : Expr)
     (cleanDatas : Array ExactBranchData) (targetExpr targetToRaw rExpr targetIffR : Expr)
-    (sizeCap rawSz : Nat) (exactCertKind suffCertKind : String) :
+    (sizeCap rawSz : Nat) (exactCertKind suffCertKind : String)
+    (cfg : GenerationOptions := {}) :
     TermElabM (Option (ResidualReduction × Expr × Expr)) := do
   let mut ops : Array RuleId := #[]
   let deadCount := cleanDatas.filter (·.refutePrf?.isSome) |>.size
@@ -376,7 +394,7 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
         | throwError "failed all-dead assembly"
       let reasons := cleanDatas.map fun x => x.pruneReason?.getD "pruned_logical"
       let sep := summarizeSeparation <| reasons.map fun tag =>
-        if tag == "pruned_premise" then .premise else if tag == "pruned_conclusion_in_domain" then .sharedConclusion else .disjunctive
+        if tag == "pruned_premise" || tag == "evidence_premise" then .premise else if tag == "pruned_conclusion_in_domain" || tag == "evidence_shared" then .sharedConclusion else .disjunctive
       let assignments := cleanDatas.flatMap (·.pruneAssignments)
       let trace : NegativeTrace := {
         refutedTarget := true, inDomainSepStatus := some sep,
@@ -384,7 +402,7 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
         concreteWitness? := if cleanDatas.all (fun x => x.pruneComplete && !x.pruneAssignments.isEmpty) then some assignments else none}
       return { trace, cert := some kc, assignments, details := reasons, check := some sep.toCode }
     if targetKind == .contract && enableRecRes then
-      return ← certifyExactContractRefutationRecursive cleanDatas targetExpr enablePass2Res enableRawFb enableDefRec enableDomRes
+      return ← certifyExactContractRefutationRecursive cleanDatas targetExpr enablePass2Res enableRawFb enableDefRec enableDomRes cfg
     let (_,wit,assigns,wbVals,some kc) ← certifyExactRefutation rExpr targetExpr exactPrf enablePass2Res
       | return {}
     let dom ← if targetKind == .contract then isContractRefutationInDomain cleanDatas wbVals else pure true
@@ -395,7 +413,10 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
       universeSpecialized := kc.theoremExpr.any (fun n => n != mkNot targetExpr && n == groundLevelParamsToZero (mkNot targetExpr))
       winningPath := #["residual_monolithic"], liftKind := some "residual_iff" }
     return {trace, cert := some kc, check := some sep.toCode, label := wit, assignments := assigns}
+  let ts ← IO.monoMsNow
   let result ← solve
+  let elapsed := (← IO.monoMsNow) - ts
+  cfg.record fun t => {t with searchMs := elapsed}
   let beqPair? ← extractBeqTheoremPair? rExpr
   let rr : ResidualReduction := {
     status := .reduced
@@ -423,9 +444,58 @@ private def finalizeExactResidual (targetKind : ResidualTargetKind) (s1Raw s2Raw
   }
   return some (rr, rExpr, suffPrf)
 
+/-- Complete or orient an aligned biconditional using proofs over its full telescope.
+    The remaining implication has exactly the opposite direction to the known one. -/
+private def reduceComponent (cfg : GenerationOptions) (e : CandidateEvidence)
+    (part : EvidenceComponent) (xs : Array Expr) (l r : Expr) :
+    TermElabM (Expr × Expr × Array RuleId) := do
+  let key := if part == .premise then "premise" else "conclusion"
+  let forward := e.get? part false false
+  let backward := e.get? part true false
+  let goal ← mkForallFVars xs (mkIffExpr l r)
+  if let (some f,some g) := (forward,backward) then
+    let both ← mkAppM ``Iff.intro #[mkAppN f.proof xs,mkAppN g.proof xs]
+    let proof ← mkLambdaFVars xs both
+    cfg.record fun t => { t with closed := t.closed.push key }
+    return (mkConst ``True, ← mkAppM ``res_true_iff_of_true #[goal,proof], #[.rCancelEquivComponent])
+  cfg.record fun t => { t with simplifyCalls := t.simplifyCalls+1 }
+  let known? := if cfg.oneWay then
+      (forward <|> backward).map fun f => (f.reverse,mkAppN f.proof xs)
+    else none
+  let result ← simplifyUniversallyQuantifiedIff xs l r known?
+  if result.2.2.contains .rKeepDirection then
+    unless ← verifyInKernel (mkIffExpr goal result.1) result.2.1 do throwError "direction certificate rejected"
+    cfg.record fun t => { t with oneWay := t.oneWay.push key }
+  return result
+
+/-- A negated direction separates the corresponding A component. Only premise and
+    guarded conclusion directions certify an in-domain separation on their own. -/
+private def captureSeparation (e : CandidateEvidence) (c : AlignedCandidate)
+    (raw : Expr) : TermElabM (Option BranchSeparation) := do
+  for part in #[EvidenceComponent.premise,.shared,.unconditional] do
+    for rev in #[false,true] do
+      let some f := e.get? part rev true | continue
+      let neg ← withLocalDeclD `_branch raw fun h => do
+        let proj ← mkAppM (if part == .premise then ``And.left else ``And.right) #[h]
+        let atX := mkAppN proj c.sharedBinders
+        let dir ← mkAppM (if rev then ``Iff.mpr else ``Iff.mp) #[atX]
+        let body ← if part == .shared then
+            withLocalDeclD `_shared (mkAndExpr c.pre1 c.pre2) fun g => mkLambdaFVars #[g] dir
+          else pure dir
+        let direction ← mkLambdaFVars c.sharedBinders body
+        mkLambdaFVars #[h] (mkApp f.proof direction)
+      let ty := mkNot raw
+      let goal := if f.specialized then groundLevelParamsToZero ty else ty
+      let proof := if f.specialized then groundLevelParamsToZero neg else neg
+      if ← verifyInKernel goal proof then return some {proof, fact := f}
+      throwError "contract separation did not lift"
+  return none
+
+
 /-- Try building an `EXACT` residual against `Target_con` (ACE Def 2.1). -/
 def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
-    (cands : Array AlignedCandidate) (allComplete : Bool) (sizeCap rawSz : Nat) :
+    (cands : Array AlignedCandidate) (allComplete : Bool) (sizeCap rawSz : Nat)
+    (cfg : GenerationOptions := {}) :
     TermElabM (Option (ResidualReduction × Expr × Expr)) := do
   if !allComplete || cands.isEmpty then
     return none
@@ -441,11 +511,21 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     let rawBr := mkAndExpr preIff concIff
     let some rawToTarget ← buildBranchToRawIff s1Raw s2Raw h1Canon h2Canon cand rawBr | return none
 
+    let e ← validateCandidateEvidence cand cfg.evidence
+    let saved? ← captureSeparation e cand rawBr
     let mut refutePrf? : Option Expr := none
     let mut pruneReason? : Option String := none
     let mut pruneAssignments : Array BindingAssignment := #[]
     let mut pruneComplete := false
-    if cands.size > 1 && cands.size <= 8 then
+    if let some hit := saved? then
+      let part := hit.fact.component
+      cfg.record fun t => {t with negative := t.negative.push (savedTag part)}
+      if !hit.fact.specialized && part != .unconditional then
+        refutePrf? := some hit.proof
+        pruneAssignments := hit.fact.assignments
+        pruneComplete := hit.fact.point?.isSome && !pruneAssignments.isEmpty
+        pruneReason? := some (savedTag part)
+    if refutePrf?.isNone && cands.size > 1 && cands.size <= 8 then
       -- Premise-component (`preIff`) refutation is explicitly exempt from `pre1 ∧ pre2` verification
       -- because any witness separating `Pre₁ ↔ Pre₂` falsifies `Pre₁ ∧ Pre₂`.
       if let some (_, asign, preVals, negPre) ← tryRefuteStatementCertDetailed preIff then
@@ -471,9 +551,9 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
               pruneComplete := concWbVals.size == cand.sharedBinders.size
 
     let (rPre, hPreEqv, opsPre) ← withBindersOnlyLCtx cand.sharedBinders
-      (simplifyUniversallyQuantifiedIff cand.sharedBinders cand.pre1 cand.pre2)
+      (reduceComponent cfg e .premise cand.sharedBinders cand.pre1 cand.pre2)
     let (rConc, hConcEqv, opsConc) ← withBindersOnlyLCtx cand.sharedBinders
-      (simplifyUniversallyQuantifiedIff cand.sharedBinders cand.conc1 cand.conc2)
+      (reduceComponent cfg e .unconditional cand.sharedBinders cand.conc1 cand.conc2)
     let (rBr, brEqv, opsBr) ← do
       let hComb ← mkAppM ``res_and_congr #[hPreEqv, hConcEqv]
       if rPre.isConstOf ``True && rConc.isConstOf ``True then
@@ -490,7 +570,7 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     branchDatas := branchDatas.push {
       rawBranch := rawBr, rawToTarget := rawToTarget, rBranch := rBr,
       brEqv := brEqv, ops := opsBr, refutePrf? := refutePrf?, pruneReason? := pruneReason?, pruneAssignments, pruneComplete,
-      cand? := some cand,
+      cand? := some cand, saved?,
       hasPreComponent := !rPre.isConstOf ``True,
       hasConcComponent := !rConc.isConstOf ``True,
       rPreExpr? := some rPre,
@@ -510,7 +590,7 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
     return none
 
   finalizeExactResidual .contract s1Raw s2Raw cleanDatas targetCon targetToRaw rExpr targetIffR sizeCap rawSz
-    "residual_exact_contract" "residual_suff_exact_contract"
+    "residual_exact_contract" "residual_suff_exact_contract" cfg
 
 /-- Try building an `EXACT` residual against `Target_log` (pointwise equivalence disjunction). -/
 def buildExactLogicalResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
@@ -641,9 +721,10 @@ def buildExactLogicalResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
 
 /-- Try building an `EXACT` residual against `Target_con` (ACE Def 2.1) or `Target_log`. -/
 private def buildExactResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
-    (cands : Array AlignedCandidate) (allComplete : Bool) (sizeCap rawSz : Nat) :
+    (cands : Array AlignedCandidate) (allComplete : Bool) (sizeCap rawSz : Nat)
+    (cfg : GenerationOptions := {}) :
     TermElabM (Option (ResidualReduction × Expr × Expr)) := do
-  let con? ← buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz
+  let con? ← buildExactContractResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz cfg
   let log? ← buildExactLogicalResidual s1Raw s2Raw h1Canon h2Canon cands allComplete sizeCap rawSz
   match con?, log? with
   | some c, some l =>
@@ -1324,7 +1405,7 @@ downstream prover composition (`mkApp suffPrf prfR : s1Raw ↔ s2Raw`).
 -/
 def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr)
     (baseRes : DiffResult) (closedImp? : Option (Bool × Expr) := none)
-    (levelAlignComplete : Bool := true) :
+    (levelAlignComplete : Bool := true) (evidence : Array CandidateEvidence := #[]) :
     TermElabM (ResidualReduction × Option (Expr × Expr)) :=
   withCurrHeartbeats do
     withTheReader Core.Context (fun ctx =>
@@ -1360,7 +1441,10 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
       withAlignedCandidates s1Canon s2Canon fun _ _ cands allComplete => do
         let effComplete := allComplete && levelAlignComplete
         let sizeCap ← computeBranchSizeCap s1Raw s2Raw cands
-        let exact? ← buildExactResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz
+        let cfg : GenerationOptions := {
+          evidence := if ← pass2EntryEnabled "LEANDIFF_REUSE" true then evidence else #[]
+          oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false }
+        let exact? ← buildExactResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz cfg
         let lossy? ← buildLossyResidual s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon cands effComplete closedImp? sizeCap rawSz
         match exact?, lossy? with
         | some (exRes, exExpr, exPrf), some (loRes, _loExpr, _loPrf) =>

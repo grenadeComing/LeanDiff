@@ -271,10 +271,44 @@ def pointAt? (goal : Expr) (vals : Array WitnessBinderVal) (specialized : Bool) 
   if g.hasFVar || g.hasLooseBVars || g.hasMVar then return none
   return some g
 
+theorem res_sep_forward {P Q : Prop} (w : P ∧ ¬ Q) : ¬(P ↔ Q) :=
+  fun h => w.2 (h.mp w.1)
+
+theorem res_sep_reverse {P Q : Prop} (w : Q ∧ ¬ P) : ¬(P ↔ Q) :=
+  fun h => w.2 (h.mpr w.1)
+
+/-- Reuse *only* the typed point returned by this search. In particular a global
+    proof of ¬R is not evidence that a particular term separates the raw Iff. -/
+def directPointProof (k : Expr) (vals : Array WitnessBinderVal) (w : WitnessPoint) :
+    TermElabM (Option Expr) := safeTry do
+  if vals.map (·.val) != w.args then return none
+  if ← verifyInKernel (mkNot k) w.proof then return some w.proof
+  unless k.isAppOfArity ``Iff 2 do return none
+  for lem in #[``res_sep_forward, ``res_sep_reverse] do
+    let h := mkApp3 (mkConst lem) (k.getArg! 0) (k.getArg! 1) w.proof
+    if ← verifyInKernel (mkNot k) h then return some h
+  return none
+
+private def pointRecheck (cfg : GenerationOptions) (k : Expr) (vals : Array WitnessBinderVal)
+    (w? : Option WitnessPoint) : TermElabM Bool := do
+  if let some w := w? then
+    if (← directPointProof k vals w).isSome then
+      cfg.record fun s => {s with checkedPoints := s.checkedPoints.push "typed_proof"}
+      return true
+  let ok := (← proveClosedPropInKernel (mkNot k)).isSome
+  cfg.record fun s => {s with checkedPoints := s.checkedPoints.push (if ok then "reproved" else "no_point_proof")}
+  return ok
+
+private def logSearch (cfg : GenerationOptions) (idx : Nat) (part : String) (proof : Expr) : IO Unit := do
+  let key := s!"m{idx}.{part}"
+  let iffHit := proof.getUsedConstants.any fun n => n.toString.contains "ce_iff_disagree_"
+  cfg.record fun s => {s with searchedNeg := s.searchedNeg.push key, iffHits := if iffHit then s.iffHits.push key else s.iffHits}
+
 /-- For a transformed conclusion a global Iff does not transport particular points.
     Re-check the disagreement at the original point before classifying the witness. -/
 def checkConclusionPoint (b : ExactBranchData) (vals : Array WitnessBinderVal)
-    (spec reduced : Bool) : TermElabM (Bool × String × Bool) := do
+    (spec reduced : Bool) (point? : Option WitnessPoint := none) (cfg : GenerationOptions := {}) :
+    TermElabM (Bool × String × Bool) := do
   let some c := b.cand? | return (false,"unproved",false)
   let trivialDom := c.pre1.isConstOf ``True && c.pre2.isConstOf ``True
   let unknown := if trivialDom then (true,"verified_shared",false) else (false,"incomplete_assignment",false)
@@ -282,7 +316,7 @@ def checkConclusionPoint (b : ExactBranchData) (vals : Array WitnessBinderVal)
   let some raw := b.rawConcExpr? | return unknown
   let some k ← pointAt? raw vals spec | return unknown
   if reduced && b.rConcExpr? != some raw then
-    if (← proveClosedPropInKernel (mkNot k)).isNone then return unknown
+    unless ← pointRecheck cfg k vals point? do return if trivialDom then unknown else (false,"point_unverified",false)
   if trivialDom then return (true,"verified_shared",true)
   let g ← mkForallFVars c.sharedBinders (mkAndExpr c.pre1 c.pre2)
   let some pre ← pointAt? g vals spec | return unknown
@@ -290,12 +324,32 @@ def checkConclusionPoint (b : ExactBranchData) (vals : Array WitnessBinderVal)
   if (← proveClosedPropInKernel (mkNot pre)).isSome then return (false,"proved_outside",true)
   return (false,"unproved",true)
 
+def savedTag (part : EvidenceComponent) : String :=
+  match part with
+  | .premise => "evidence_premise"
+  | .shared => "evidence_shared"
+  | .unconditional => "evidence_unconditional"
+
+private def recovered (b : ExactBranchData) (s : BranchSeparation) : ExactBranchRefute :=
+  let f := s.fact
+  let vals := f.point?.map (fun w => w.args.map fun x => (⟨.anonymous,.default,x⟩ : WitnessBinderVal))
+  let tag := match f.component with
+    | .premise => "premise_separation"
+    | .shared => "verified_shared"
+    | .unconditional => "unproved"
+  {
+    rawBranch := b.rawBranch, prfNegRaw := s.proof, usedSpec := f.specialized,
+    separation := separationOfTag tag, domainTag := tag, wLbl := f.label,
+    wAssigns := f.assignments, wbVals := vals.getD #[], source := savedTag f.component, liftKind := "contract_direction" }
+
 /-- Try to refute one surviving contract branch `b` recursively (reduced pre → raw pre fallback → reduced conc → raw conc fallback → P0 definitional reconstruction → P1 domain-constrained re-search),
     enforcing strict domain validity (`pre1 ∧ pre2`) on conclusion refutations. -/
-private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranchData) (idx : Nat)
+private def refuteContractBranchRecursive (cfg : GenerationOptions) (tried : IO.Ref Bool) (b : ExactBranchData) (idx : Nat)
     (enablePass2 : Bool) (enableRawFallback : Bool)
     (enableDefReconstruct : Bool := false) (enableDomainResearch : Bool := false) :
     TermElabM (Option ExactBranchRefute) := do
+  if let some sep := b.saved? then
+    if sep.fact.component != .unconditional then return some (recovered b sep)
   if let some prf := b.refutePrf? then
     let prReason := b.pruneReason?.getD "pruned_in_domain"
     let dTag := if prReason == "pruned_premise" then "premise_separation" else "verified_shared"
@@ -308,15 +362,18 @@ private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranch
   -- 1. Reduced premise component `rPre` (premise separation is always in-domain)
   if b.hasPreComponent then
     if let (some rPre, some hPreEqv) := (b.rPreExpr?, b.hPreEqv?) then
+      cfg.record fun t => {t with refuteCalls := t.refuteCalls+1}
+      let point ← IO.mkRef none
       if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRPre) ←
-          tryRefuteStatementWithSpecDetailed rPre (enablePass2 := enablePass2) then
+          tryRefuteStatementWithSpecDetailed rPre (enablePass2 := enablePass2) (point? := some point) then
+        logSearch cfg idx "pre" prfNegRPre
         if let some prfNegRaw ← liftReducedCompNegToRawBranch b.rawBranch hPreEqv prfNegRPre true usedSpec then
           let pointOK ← safeTryBool do
             let some raw := b.rawPreExpr? | return false
             if raw == rPre then return true
             if wbVals.isEmpty || !b.cand?.any (·.sharedBinders.size == wbVals.size) then return false
             let some p ← pointAt? raw wbVals usedSpec | return false
-            return (← proveClosedPropInKernel (mkNot p)).isSome
+            return ← pointRecheck cfg p wbVals (← point.get)
           return some {
             rawBranch := b.rawBranch, prfNegRaw, usedSpec, separation := .premise,
             domainTag := "premise_separation",
@@ -329,6 +386,7 @@ private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranch
       let differs := match b.rPreExpr? with | some rp => rp != rawPre | none => true
       if differs then
         tried.set true
+        cfg.record fun t => {t with refuteCalls := t.refuteCalls+1}
         if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawPre) ←
             tryRefuteStatementWithSpecDetailed rawPre (enablePass2 := enablePass2) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawPre true usedSpec then
@@ -343,10 +401,13 @@ private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranch
   -- 3. Reduced conclusion component `rConc` (requires `pre1 ∧ pre2` for in-domain)
   if b.hasConcComponent then
     if let (some rConc, some hConcEqv) := (b.rConcExpr?, b.hConcEqv?) then
+      cfg.record fun t => {t with refuteCalls := t.refuteCalls+1}
+      let point ← IO.mkRef none
       if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRConc) ←
-          tryRefuteStatementWithSpecDetailed rConc (enablePass2 := enablePass2) then
+          tryRefuteStatementWithSpecDetailed rConc (enablePass2 := enablePass2) (point? := some point) then
+        logSearch cfg idx "conc" prfNegRConc
         if let some prfNegRaw ← liftReducedCompNegToRawBranch b.rawBranch hConcEqv prfNegRConc false usedSpec then
-          let (okDom, domTag, pointOK) ← checkConclusionPoint b wbVals usedSpec true
+          let (okDom, domTag, pointOK) ← checkConclusionPoint b wbVals usedSpec true (← point.get) cfg
           let recRes : ExactBranchRefute := {
             rawBranch := b.rawBranch, prfNegRaw, usedSpec, separation := separationOfTag domTag,
             domainTag := domTag,
@@ -363,6 +424,7 @@ private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranch
       let differs := match b.rConcExpr? with | some rc => rc != rawConc | none => true
       if differs then
         tried.set true
+        cfg.record fun t => {t with refuteCalls := t.refuteCalls+1}
         if let some (_, usedSpec, wLbl, wAssigns, wbVals, prfNegRawConc) ←
             tryRefuteStatementWithSpecDetailed rawConc (enablePass2 := enablePass2) then
           if let some prfNegRaw ← liftRawCompNegToRawBranch b.rawBranch prfNegRawConc false usedSpec then
@@ -410,18 +472,25 @@ private def refuteContractBranchRecursive (tried : IO.Ref Bool) (b : ExactBranch
               wbVals := rr.wbVals, source := rr.source
             }
 
-  return pendingConclusion?
+  let some sep := b.saved? | return pendingConclusion?
+  let previous := recovered b sep
+  let some fresh := pendingConclusion? | return some previous
+  -- Always select an intact record. Never graft assignments onto another proof.
+  if previous.usedSpec == fresh.usedSpec && previous.separation == fresh.separation &&
+      fresh.wAssigns.isEmpty && !previous.wAssigns.isEmpty && sep.fact.point?.isSome then
+    return some previous
+  return some fresh
 
 /-- One proof assembly path for one or many alignments. Each branch carries an actual
     proof of its negation. Do not infer the winning algorithm from its lift operation. -/
 def certifyExactContractRefutationRecursive
     (branches : Array ExactBranchData) (target : Expr)
-    (pass2 fb reconstruct research : Bool) : TermElabM RefutationResult := do
+    (pass2 fb reconstruct research : Bool) (cfg : GenerationOptions := {}) : TermElabM RefutationResult := do
   let tried ← IO.mkRef false
   let mut solved : Array ExactBranchRefute := #[]
   let mut details := #[]
   for idx in [0:branches.size] do
-    let some br ← refuteContractBranchRecursive tried branches[idx]! idx pass2 fb reconstruct research
+    let some br ← refuteContractBranchRecursive cfg tried branches[idx]! idx pass2 fb reconstruct research
       | return { trace := { triedRawFallback := ← tried.get }, details := details.push s!"m{idx}:open" }
     solved := solved.push br
     details := details.push s!"m{idx}:{br.source}({br.domainTag}):{br.wLbl}"
@@ -434,7 +503,9 @@ def certifyExactContractRefutationRecursive
   let assigns := solved.flatMap (·.wAssigns)
   let allConcrete := (solved.zip branches).all fun (br,b) =>
     !br.wAssigns.isEmpty && b.cand?.any fun cand =>
-      if b.refutePrf?.isSome then b.pruneComplete
+      if b.saved?.any (fun sep => savedTag sep.fact.component == br.source) then
+        b.saved?.any (fun sep => sep.fact.point?.any (fun w => w.args.size == cand.sharedBinders.size))
+      else if b.refutePrf?.isSome then b.pruneComplete
       else br.wbVals.size == cand.sharedBinders.size &&
         br.wbVals.all (fun x => !(x.val.hasFVar || x.val.hasLooseBVars || x.val.hasMVar))
   for br in solved do

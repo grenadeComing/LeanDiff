@@ -180,7 +180,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--arm", required=True, choices=["direct", "split", "residual", "logical", "matrix"])
+    ap.add_argument("--arm", required=True, choices=["direct", "split", "residual", "logical", "evidence", "matrix"])
     ap.add_argument("--repo", default=str(pathlib.Path.cwd()))
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--timeout", type=int, default=120, help="Exact per-pair arm wall-clock budget in seconds")
