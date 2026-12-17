@@ -185,6 +185,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--timeout", type=int, default=120, help="Exact per-pair arm wall-clock budget in seconds")
     ap.add_argument("--setup-timeout", type=int, default=600, help="Startup/elaboration/setup guard in seconds")
+    ap.add_argument("--balance-from", type=pathlib.Path,
+                    help="Prior per-ID timings only, used to balance identical shards in every arm")
     args = ap.parse_args()
 
     in_path = pathlib.Path(args.input).resolve()
@@ -209,13 +211,31 @@ def main() -> int:
 
     n_workers = max(1, min(args.workers, len(rows)))
     shards: list[list[tuple[str, str]]] = [[] for _ in range(n_workers)]
-    for idx, item in enumerate(rows):
-        shards[idx % n_workers].append(item)
+    timing_hash = None
+    if args.balance_from:
+        data = args.balance_from.read_bytes()
+        timing_hash = hashlib.sha256(data).hexdigest()
+        costs = {r["sample_id"]: (r.get("arm_ms") or 0) + (r.get("setup_ms") or 0)
+                 + (r.get("elab_ms") or 0) + (r.get("diagnostics") or {}).get("evidence_ms",0)
+                 for r in map(json.loads,data.splitlines())}
+        assert set(costs) == {i for i,_ in rows}
+        loads = [0] * n_workers
+        for item in sorted(rows,key=lambda v: -costs[v[0]]):
+            idx = loads.index(min(loads))
+            shards[idx].append(item)
+            loads[idx] += costs[item[0]] + 50
+        order = {s:i for i,(s,_) in enumerate(rows)}
+        for shard in shards:
+            shard.sort(key=lambda row:order[row[0]])
+    else:
+        for idx, item in enumerate(rows):
+            shards[idx % n_workers].append(item)
 
     config = dict(input_sha256=hashlib.sha256(in_path.read_bytes()).hexdigest(),
                   binary=hashlib.sha256(bin_path.read_bytes()).hexdigest(), arm=args.arm,
                   env={k:v for k,v in os.environ.items() if k.startswith("LEANDIFF_")},
                   workers=n_workers, timeout=args.timeout, setup_timeout=args.setup_timeout)
+    if timing_hash: config["timing_sha256"] = timing_hash
     cfg = work_dir/"config.json"
     if cfg.exists() and json.loads(cfg.read_text()) != config:
         raise RuntimeError("refusing mixed results with different build, input, flags or budget")
@@ -271,6 +291,7 @@ def main() -> int:
         "has_concrete_witness": conc_wit,
         "status_counts": statuses,
     }
+    if timing_hash: meta["timing_sha256"] = timing_hash
     meta_path = out_path.parent / f"meta_{args.arm}.json"
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2), flush=True)

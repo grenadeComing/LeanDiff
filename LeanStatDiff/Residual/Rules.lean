@@ -1,3 +1,4 @@
+import LeanStatDiff.Residual.DesignLemmas
 import Lean
 import LeanStatDiff.Types
 import LeanStatDiff.Cert
@@ -149,6 +150,9 @@ structure GenerationStats where
   searchedNeg : Array String := #[]
   iffHits : Array String := #[]
   checkedPoints : Array String := #[]
+  exactFired : Array String := #[]
+  exactRejected : Array String := #[]
+  exactMs : Nat := 0
   refuteCalls : Nat := 0
   simplifyCalls : Nat := 0
   searchMs : Nat := 0
@@ -157,8 +161,13 @@ structure GenerationStats where
 structure GenerationOptions where
   evidence : Array CandidateEvidence := #[]
   oneWay : Bool := false
+  rules : Array String := #[]
   stats : Option (IO.Ref GenerationStats) := none
   deriving Inhabited
+
+def readExactRules : IO (Array String) := do
+  let raw := (← IO.getEnv "LEANDIFF_EXACT_RULES").getD "G2,G3,G4,EQ,SHARED"
+  return (raw.splitOn ",").toArray.filter (!·.isEmpty)
 
 def GenerationOptions.record (cfg : GenerationOptions) (f : GenerationStats → GenerationStats) : IO Unit :=
   if let some ref := cfg.stats then ref.modify f else pure ()
@@ -178,6 +187,12 @@ inductive RuleProgress where
 
 inductive RuleId where
   | rKeepDirection
+  | rUnderGuard
+  | rSharedIff
+  | rEqualityTest
+  | rScalar
+  | rDefinition
+  | rUnitIff
   | rForallCongr
   | rExistsCongr
   | rAndCongr
@@ -206,6 +221,12 @@ inductive RuleId where
 
 def RuleId.toCode : RuleId → String
   | .rKeepDirection => "E_KEEP_DIRECTION"
+  | .rUnderGuard => "G5"
+  | .rSharedIff => "E_SHARED_IFF"
+  | .rEqualityTest => "E_EQ_TEST"
+  | .rScalar => "G4"
+  | .rDefinition => "G3_DROP"
+  | .rUnitIff => "G2"
   | .rForallCongr               => "R_FORALL_CONGR"
   | .rExistsCongr               => "R_EXISTS_CONGR"
   | .rAndCongr                  => "R_AND_CONGR"
@@ -234,6 +255,12 @@ def RuleId.toCode : RuleId → String
 /-- 1-to-1 specification table mapping each `RuleId` to `(exactness, progress, lemmaName)`. -/
 def RuleId.spec : RuleId → (ResidualExactness × RuleProgress × Name)
   | .rKeepDirection => (.exact, .elimination, ``res_keep_under)
+  | .rUnderGuard => (.exact, .elimination, ``Exact.knownLeft)
+  | .rSharedIff => (.exact, .elimination, ``Exact.sharedIff)
+  | .rEqualityTest => (.exact, .elimination, ``Exact.eqTest)
+  | .rScalar => (.exact, .elimination, ``Exact.project)
+  | .rDefinition => (.exact, .elimination, ``Exact.project)
+  | .rUnitIff => (.exact, .elimination, ``Exact.negLeft)
   | .rForallCongr               => (.exact, .traversal,   ``res_forall_congr)
   | .rExistsCongr               => (.exact, .traversal,   ``res_exists_congr)
   | .rAndCongr                  => (.exact, .traversal,   ``res_and_congr)
@@ -261,6 +288,12 @@ def RuleId.spec : RuleId → (ResidualExactness × RuleProgress × Name)
 
 private def allRulesList : List RuleId := [
   .rKeepDirection,
+  .rUnitIff,
+  .rDefinition,
+  .rScalar,
+  .rEqualityTest,
+  .rSharedIff,
+  .rUnderGuard,
   .rForallCongr, .rExistsCongr, .rAndCongr, .rOrCongr, .rNotCongr, .rUnitNorm,
   .rPruneRefutedDisjunct, .rCancelEquivComponent, .rCancelSharedConjunct,
   .rFactorSharedPremise, .rDropProvableGuard, .rDropUnusedNonemptyBinder, .rDropWitnessedGuardBinder,

@@ -1,3 +1,4 @@
+import LeanStatDiff.Residual.Exact
 import LeanStatDiff.Residual.Solve
 
 namespace LeanStatDiff
@@ -466,7 +467,10 @@ private def reduceComponent (cfg : GenerationOptions) (e : CandidateEvidence)
   if result.2.2.contains .rKeepDirection then
     unless ← verifyInKernel (mkIffExpr goal result.1) result.2.1 do throwError "direction certificate rejected"
     cfg.record fun t => { t with oneWay := t.oneWay.push key }
-  return result
+  let (p,proof,ops) := result
+  let next ← Exact.refineExact cfg p
+  if next.ops.isEmpty then return result
+  return (next.goal,← mkIffTrans proof next.proof,ops ++ next.ops)
 
 /-- A negated direction separates the corresponding A component. Only premise and
     guarded conclusion directions certify an in-domain separation on their own. -/
@@ -550,10 +554,11 @@ def buildExactContractResidual (s1Raw s2Raw h1Canon h2Canon : Expr)
               pruneAssignments := asign
               pruneComplete := concWbVals.size == cand.sharedBinders.size
 
+    let live := if refutePrf?.isSome then {cfg with rules := #[]} else cfg
     let (rPre, hPreEqv, opsPre) ← withBindersOnlyLCtx cand.sharedBinders
-      (reduceComponent cfg e .premise cand.sharedBinders cand.pre1 cand.pre2)
+      (reduceComponent live e .premise cand.sharedBinders cand.pre1 cand.pre2)
     let (rConc, hConcEqv, opsConc) ← withBindersOnlyLCtx cand.sharedBinders
-      (reduceComponent cfg e .unconditional cand.sharedBinders cand.conc1 cand.conc2)
+      (reduceComponent live e .unconditional cand.sharedBinders cand.conc1 cand.conc2)
     let (rBr, brEqv, opsBr) ← do
       let hComb ← mkAppM ``res_and_congr #[hPreEqv, hConcEqv]
       if rPre.isConstOf ``True && rConc.isConstOf ``True then
@@ -1443,7 +1448,8 @@ def computeResidualReduction (s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon : Expr
         let sizeCap ← computeBranchSizeCap s1Raw s2Raw cands
         let cfg : GenerationOptions := {
           evidence := if ← pass2EntryEnabled "LEANDIFF_REUSE" true then evidence else #[]
-          oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false }
+          oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
+          rules := ← readExactRules }
         let exact? ← buildExactResidual s1Raw s2Raw h1Canon h2Canon cands effComplete sizeCap rawSz cfg
         let lossy? ← buildLossyResidual s1Raw s2Raw s1Canon s2Canon h1Canon h2Canon cands effComplete closedImp? sizeCap rawSz
         match exact?, lossy? with

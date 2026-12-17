@@ -296,6 +296,7 @@ def evalExpBContractArm (s1 s2 : Expr) (arm : String) (sampleId : String := "") 
         let cfg : GenerationOptions := {
           evidence := ev
           oneWay := ← pass2EntryEnabled "LEANDIFF_ONEWAY" false
+          rules := ← readExactRules
           stats := some stats }
         IO.println s!"@@ARM_START {sampleId} {arm}"
         (← IO.getStdout).flush
