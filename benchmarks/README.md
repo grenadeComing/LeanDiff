@@ -1,4 +1,6 @@
-# Benchmark Summaries (Finalized Paper Results)
+# Archived benchmark summaries for v2.0 and earlier
+
+For the current paper, download the [v3.0 aggregate results](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip). The table numbers and values below correspond to earlier versions of the paper.
 
 This directory contains machine-readable JSON summaries for the finalized LeanDiff paper, evaluated with the frozen Lean engine at tag [`v2.0`](https://github.com/grenadeComing/LeanDiff/releases/tag/v2.0) (`cbaed0c378f163473fc88435883554ef3b25a26a`, Lean `v4.36.0` / Mathlib `v4.36.0`).
 
