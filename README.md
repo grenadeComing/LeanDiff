@@ -5,13 +5,18 @@
 [![Release](https://img.shields.io/badge/release-v3.0-green.svg)](https://github.com/grenadeComing/LeanDiff/releases/tag/v3.0)
 [![License](https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg)](LICENSE)
 
-**LeanDiff** compares two Lean 4 statements. It can find an input where their assumptions or conclusions differ, prove implications between them, or turn an unfinished comparison into a new Lean proposition that another prover can work on. Lean's kernel checks the certificates connecting these results to the original statements.
+**LeanDiff** compares two Lean 4 statements without requiring a proof of either. It checks each statement on its own, tests both implications, and looks for differences in assumptions and conclusions.
 
-[Paper results (ZIP)](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip) · [Frozen source](https://github.com/grenadeComing/LeanDiff/tree/c7a5f05b6685c003edee1b7b15a9c6baff518b8d) · [Residuals and external provers](docs/V3_DOMAIN.md)
+- **Certified findings** are facts checked by Lean's kernel, such as a proof of one implication or a counterexample to one statement. You can reuse them even if the comparison remains unresolved.
+- **Certified residuals** let you continue the comparison. LeanDiff can use its findings to reduce the comparison to a standalone, often simpler Lean proposition `R`. The kernel checks what proving or refuting `R` would establish.
+
+[Build and run](#build-and-run) · [Paper results (ZIP)](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip) · [Frozen source](https://github.com/grenadeComing/LeanDiff/tree/c7a5f05b6685c003edee1b7b15a9c6baff518b8d) · [External provers](docs/V3_DOMAIN.md)
 
 ## A first comparison
 
-Consider two true statements about natural numbers. One assumes that `n` is positive. The other applies to every `n`. After building LeanDiff, run
+Suppose you drop the assumption `n > 0` from a theorem about natural numbers. Does the theorem still hold? Which new cases does it cover?
+
+After [building LeanDiff](#build-and-run), compare the original statement `A` with the revised statement `B`.
 
 ```sh
 python3 scripts/report_v2.py compare \
@@ -19,11 +24,22 @@ python3 scripts/report_v2.py compare \
   '∀ n : ℕ, n + 1 > 0'
 ```
 
-LeanDiff finds `n = 0`. The second statement applies there and the first excludes it. The two statements are logically equivalent and have different domains of application. The report script retains its historical filename in v3.0.
+Since the conclusion `n + 1 > 0` is unchanged, only the assumptions remain to be compared. The residual asks whether every natural number is positive. The counterexample `n = 0` reduces it to `False`.
+
+The v3.0 report includes these lines.
+
+```text
+Verdict: A and B are both true. The premises differ.
+    Witness: `n := 0` satisfies B's premises but not A's.
+  R: `False`
+  R is false. This alone does not refute A ↔ B.
+```
+
+**The revised theorem also covers `n = 0`.** This input shows that the assumptions differ. Both theorems are true, so they are still logically equivalent.
 
 ## Build and run
 
-Install [elan](https://github.com/leanprover/elan) and Python 3. To use the engine evaluated in the paper, check out the v3.0 tag.
+Install [elan](https://github.com/leanprover/elan) and Python 3.9 or later. The local checks require no language model or API key.
 
 ```sh
 git clone --branch v3.0 --depth 1 https://github.com/grenadeComing/LeanDiff.git
@@ -33,40 +49,65 @@ lake build stat-diff stat-diff-test
 lake test
 ```
 
-For an individual statement or a batch of examples, run
+Check one statement, or run the five bundled examples and read their reports.
 
 ```sh
 ./stat-diff sanity '∀ n : ℕ, n < n'
 ./stat-diff eval-jsonl examples/demo.jsonl --out demo_results.jsonl
+python3 scripts/report_v2.py render demo_results.jsonl
 python3 scripts/aggregate_eval_jsonl.py demo_results.jsonl
 ```
 
-See [Examples.lean](Examples.lean) for Lean examples and [the report guide](docs/modular-report/README.md) for the command-line interface.
+The v3.0 report script retains the name `report_v2.py`. See [Examples.lean](Examples.lean) for Lean examples and the [report guide](docs/modular-report/README.md) for output options.
 
 ## What remains to be proved?
 
-LeanDiff checks whether the variables can be matched so that the assumptions hold for the same inputs and the conclusions agree wherever both statements apply. The paper calls this **component agreement**. The implementation calls it `B`.
+An implication `A → B` holds whenever `A` is false or `B` is true. To help interpret it, LeanDiff tries to prove or refute each statement and checks for contradictory assumptions.
 
-Proofs can discharge conditions, and counterexamples can rule out proposed matchings. LeanDiff can express the remaining comparison as a standalone Lean proposition called a **residual**. LeanDiff itself, another prover or a mathematician can try to solve it.
+LeanDiff also checks **component agreement** (`C`). Can the variables be matched so that the assumptions hold for the same inputs and the conclusions agree wherever both sets of assumptions hold? One matching that passes both checks suffices to prove `A ↔ B`.
 
-- Proving a certified residual establishes logical equivalence. A proof of either original statement then transfers to the other.
-- Refuting a residual certified equivalent to component agreement rules out that agreement. The original statements can still be logically equivalent, as in the example above.
-- An open residual records a goal for further work. Its truth value remains unresolved.
+Individual statements, implications and conditions for each matching are all Lean propositions. They share the same two searches, **PROVE** and **REFUTE**. A proof can eliminate a condition, and a counterexample can rule out a matching. LeanDiff can run both searches again on the resulting `R` or pass it to another prover.
 
-The guarantee depends on the statement decomposition, universe alignment and admissible matchings. A change in binder type can prevent alignment. The [v3.0 guide](docs/V3_DOMAIN.md) describes the comparison targets and how to submit external proofs, refutations and witnesses.
+### What does solving a residual establish?
+
+Every certified residual comes with a kernel-checked proof of `R → (A ↔ B)`. An **exact** residual for component agreement also comes with a proof of `R ↔ C`.
+
+| Result | What you can conclude |
+| --- | --- |
+| `R` proved | `A ↔ B`. A proof of either statement transfers to the other. |
+| `R` refuted, exact for `C` | No matching passes both checks. The original statements can still be logically equivalent, as in the [first comparison](#a-first-comparison). |
+| `R` refuted, sufficient only | This particular condition fails. Both `C` and `A ↔ B` may still hold. |
+| `R` unsolved | You keep the certified findings and can continue from `R` with its certificates. |
+
+### Reusing a finding directly
+
+Even if incompatible variable types prevent a matching, you can reuse individual results and implications directly.
+
+| LeanDiff has established | What remains to decide `A ↔ B` |
+| --- | --- |
+| `A` is true | Is `B` true? |
+| `A` is false | Is `B` false? |
+| `A → B` | Does `B → A` hold? |
+
+See the [v3.0 guide](docs/V3_DOMAIN.md) for certificate scope and external proof submission. It calls component agreement `B` internally. The report uses `A` and `B` for the two inputs.
 
 ## Results from v3.0
 
-[Download the aggregate results](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip) and [SHA-256 checksum](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip.sha256). The ZIP contains CSVs for Tables 2–6, supporting summaries and an offline consistency check. Run `python3 check.py` inside the extracted folder.
+[Download the aggregate results](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip) and [SHA-256 checksum](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip.sha256). Run `python3 check.py` inside the extracted folder to verify the archive and recompute key totals offline.
 
 | Evaluation | Result |
 | --- | --- |
-| Individual statements | Among 8,974 statements checked by both tools, LeanDiff certified 485 as false or vacuously true. Archived atp-checkers runs flagged 126. |
-| ProofNetVerif | On 530 pairs with no report from BEq+, SemantEq or atp-checkers, LeanDiff produced certified findings for 203 and open residuals alone for another 91. |
-| Residual solving | On 1,490 open comparisons, three language-model prover configurations used 8.0–15.3% fewer tokens in total on fully reduced goals than on unreduced goals. |
+| Individual statements | Across seven benchmarks, LeanDiff identified 485 of 8,974 jointly checked statements as false or having contradictory assumptions. Archived `atp-checkers` runs flagged 126. |
+| Counterexample search | On 8,705 statements, extending the search beyond numbers and truth values to objects such as sets, functions and finite groups increased certified refutations from 467 to 651 (+39.4%). |
+| ProofNetVerif | Among 530 pairs with empty combined reports from BEq+, SemantEq and `atp-checkers`, LeanDiff returned findings for 203 pairs, an unsolved exact residual for another 91, and a sufficient-only residual for 22 more. A finding can concern just one statement. |
+| Solving residuals | On 1,490 comparisons, three language-model configurations used 8.0–15.3% fewer tokens in total on exact residuals than on the same component comparisons before simplification. |
 | Proof transfer | Across all formulations and configurations, residual solutions yielded proofs or refutations for 31 distinct statements, including three at universe level zero only. |
 
-The token comparison measures downstream model use. Symbolic computation takes additional time. The archive documents the populations, verification rules and denominators for each experiment.
+**Coverage.** LeanDiff returned a finding or residual for **316 of 530 pairs (59.6%)**. The archive's `table3.csv` counts only findings and unsolved *exact* residuals. Of the 236 pairs grouped under `neither`, 22 had a sufficient-only residual and 214 had no finding or residual.
+
+**Reusing findings.** In a separate follow-up on 320 selected pairs, Claude Haiku 5.5 checked only the remaining statement or reverse implication. We combined its proofs with v3.0 certificates in Lean. Compared with direct equivalence checking, reuse increased the number of pairs proved equivalent or inequivalent **from 129 to 169** and cut token use by **20.3%**. The release ZIP predates this experiment.
+
+Token counts measure model use. Symbolic search and Lean verification take additional time.
 
 For older experiments, see the [v2.0 benchmark index](benchmarks/README.md) and the [previous README](https://github.com/grenadeComing/LeanDiff/blob/v2.0/README.md).
 
@@ -82,7 +123,7 @@ Third-party benchmark datasets and external tools are **not redistributed** insi
 | `LeanInteract` (`beq_plus.py`) | `augustepoiroux/LeanInteract` | MIT | Downloaded via script |
 | `SemantEq` (`pnv_test_verdicts.jsonl`, `SemantEq-Verif`) | `hlxr89/SemantEq` (`v1.4.2`, `31947564`) | Apache-2.0 | Not bundled; see `--print-semanteq-info` |
 | `atp-checkers` | `Shashi456/atp-checkers` (`3e7e99d0`, Lean `v4.30.0-rc2`) | Upstream repo terms | Run externally |
-| External audit datasets | Lean Workbook Plus, NuminaMath-LEAN, DeepSeek-ProverBench, miniF2F (`6306b5f`/`7a2d40b`), miniF2F-v2s (`905eca84`), PutnamBench (`5fb50bbc`) | Respective upstream terms | Not bundled |
+| External audit datasets | Lean Workbook Plus, NuminaMath-LEAN, FormalMATH, DeepSeek-ProverBench, miniF2F (`6306b5f`/`7a2d40b`), miniF2F-v2s (`905eca84`), PutnamBench (`5fb50bbc`) | Respective upstream terms | Not bundled |
 
 All bundled synthetic examples in [`examples/demo.jsonl`](examples/demo.jsonl) and [`Examples.lean`](Examples.lean) are original to this repository.
 
