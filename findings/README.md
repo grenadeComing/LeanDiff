@@ -1,15 +1,53 @@
-# Verified Findings Across Published Lean 4 Benchmarks
+# LeanDiff v3.0 benchmark findings
 
-> This catalog covers the v2.0 audit. See [v3.0 findings by benchmark](../README.md#findings-by-benchmark) for the latest counts across seven benchmarks.
+[`catalog.jsonl`](catalog.jsonl) contains the **485 statements** flagged by LeanDiff in [Table 2 of the paper](../README.md#findings-by-benchmark). LeanDiff refuted 454 statements and found contradictory assumptions in 31 more. Both LeanDiff and `atp-checkers` completed checks on all 8,974 statements in the comparison.
 
-This directory collects LeanDiff's kernel-checked findings across published Lean 4 benchmarks—including false statements, vacuous theorems shipped with upstream proofs, and cross-fork version differences—so maintainers and readers can inspect individual problem IDs and reproduce key cases directly in Lean `v4.36.0`.
+Use [`main`](https://github.com/grenadeComing/LeanDiff/tree/main/findings) for the current catalog and examples. The `v3.0` tag freezes the engine and still carries the earlier catalog. Choose a benchmark below to see the problem IDs and evidence.
 
-- **Aggregate counts & paper tables:** see [`benchmarks/README.md`](../benchmarks/README.md) (Paper Tables 8–9 and Appendix C).
-- **Full per-problem index:** [`catalog.jsonl`](catalog.jsonl) (**340 audit records with 5 runnable reproductions**: **294** single-statement findings across six external corpora, **14** miniF2F cross-fork differences, and **32** ProofNet / ProofNet# reference refutations), plus a dedicated tracker for **19** `FormalRx-Test` `corrected_statement` issues ([`formalrx.md`](formalrx.md)).
-- **Pinned corpus revisions & SHA-256 checksums:** [`sources.json`](sources.json) (every record in `catalog.jsonl` references its `source_id` and `frozen_input_sha256`; cross-fork records list left and right sources separately).
-- **Minimal Lean reproductions:** [`repros/`](repros/) (verified with `lake env lean` under Lean `v4.36.0` / Mathlib `v4.36.0` from `main`).
+| Benchmark | Checked by both | False | Vacuously true | Catalog records |
+| --- | ---: | ---: | ---: | ---: |
+| [Lean Workbook Plus](lean_workbook_plus.md) | 950 | 181 | 6 | [187](catalog.jsonl#L1-L187) |
+| [DeepSeek-ProverBench](deepseek_proverbench.md) | 301 | 30 | 1 | [31](catalog.jsonl#L455-L485) |
+| [NuminaMath-LEAN](numinamath_lean.md) | 929 | 56 | 10 | [66](catalog.jsonl#L188-L253) |
+| [FormalMATH-All](formalmath.md) | 5,212 | 173 | 11 | [184](catalog.jsonl#L254-L437) |
+| [miniF2F-v2s](minif2f.md#v2s) | 471 | 10 | 1 | [11](catalog.jsonl#L438-L448) |
+| [miniF2F (`6306b5f`)](minif2f.md#yangky11) | 472 | 4 | 2 | [6](catalog.jsonl#L449-L454) |
+| PutnamBench | 639 | 0 | 0 | 0 |
+| **Total** | **8,974** | **454** | **31** | **485** |
 
----
+These findings concern the declarations as checked in Lean 4.36.0. For example, 13 [DeepSeek-ProverBench](deepseek_proverbench.md) findings reflect hypotheses lost during the port, and two involve upstream global axioms. A zero count means the search found no issue within its 120-second budget per statement.
+
+[`additional.jsonl`](additional.jsonl) contains seven further refutations, two in NuminaMath-LEAN and five in FormalMATH-All. The baseline could not complete those checks, so Table 2 excludes them.
+
+## Read a record
+
+- `FALSIFIED` means Lean checked a proof that the statement is false. `leandiff_evidence` gives the witness when available. A closed proposition may have a direct refutation with no variable assignments.
+- `VACUOUS` means the assumptions cannot all hold. The evidence field records how LeanDiff established this.
+- `verified_in` identifies the run that produced the evidence. `detected_in` gives the earliest of the two frozen engine runs that found the issue. `first_catalog_version` records when it entered the public catalog.
+- `upstream_status` reflects the linked reporting history. An `unknown` status leaves the maintainer's assessment open. `repro_file` points to a runnable Lean example when one is available.
+
+The catalog gives evidence summaries. [`sources.json`](sources.json) records the frozen input and result hashes, upstream revisions where available, and per-benchmark totals. From the repository root, look up a problem and run its Lean example.
+
+```sh
+grep -F 'mathd_numbertheory_200' findings/catalog.jsonl
+lake env lean findings/repros/minif2f_v2s_mathd_numbertheory_200.lean
+```
+
+For two contrasting cases, run [the FormalMATH examples](repros/formalmath.lean). One exhibits a fixed-point claim that fails on a singleton. The other shows that two equations force incompatible values for the same variable.
+
+```sh
+lake env lean findings/repros/formalmath.lean
+```
+
+## Check the counts
+
+Run `python3 findings/check.py` from the repository root. To compare every row with [the published aggregate results](https://github.com/grenadeComing/LeanDiff/releases/download/v3.0/LeanDiff-v3.0-results.zip), pass the path to the extracted `table2.csv` as an argument. The script checks the catalog and its counts offline. Use [the Lean examples](repros/) to replay selected proofs.
+
+## Earlier audits
+
+The [v2.0 archive](archive/v2.0/) preserves all 340 original records. Its 292 jointly checked single-statement findings recur in Table 2. Of the 193 additions to that public list, 175 had already appeared in a separate v2.0 run on FormalMATH. The remaining 18 were first detected in the v3.0 run.
+
+The [14 miniF2F cross-fork differences](minif2f.md), [32 ProofNet and ProofNet# reference refutations](archive/v2.0/catalog.jsonl#L309-L340) and [19 FormalRx-Test cases](formalrx.md) are separate audits.
 
 ## Featured Cases
 
@@ -30,7 +68,7 @@ example (x y : ℝ) (h₁ : 2 * x - 3 * y = 8) (h₂ : 6 * y - 4 * x = 9) : Fals
 lake env lean findings/repros/lean_workbook_plus_26685.lean
 ```
 
-*(Across the two sampled training corpora, LeanDiff certified **11** vacuous theorems shipped with upstream proofs: **3 / 79** proved items in Lean Workbook Plus and **8 / 248** proved `autoformalizer` items in NuminaMath-LEAN; filter `catalog.jsonl` by `verdict == "VACUOUS"` and `upstream_has_proof == true`.)*
+Among the jointly checked statements with upstream proofs, LeanDiff found three vacuous statements in 77 Lean Workbook Plus examples and eight in 238 automatic NuminaMath-LEAN formalizations. To see these 11 cases, select records with `verdict == "VACUOUS"` and `upstream_has_proof == true`.
 
 ---
 
@@ -58,7 +96,7 @@ lake env lean findings/repros/deepseek_column_full_rank.lean
 
 ---
 
-### 3. Version Difference Between Two True Theorems (`miniF2F`: `mathd_numbertheory_582`)
+### 3. Archived v2.0 comparison of two true theorems (`miniF2F`: `mathd_numbertheory_582`)
 
 - **Upstream sources:** [`yangky11/miniF2F-lean4`](https://github.com/yangky11/miniF2F-lean4) (`6306b5f`) vs. [`roozbeh-mohit/miniF2F_v2`](https://github.com/roozbeh-mohit/miniF2F_v2) (`miniF2F-v2s`, `905eca84`)
 - **Category:** **Version difference** (`BOTH_TRUE` + `RIGHT_BROADER_DOMAIN`) — *flagged as a domain change, not necessarily an error*
@@ -73,37 +111,17 @@ lake env lean findings/repros/deepseek_column_full_rank.lean
 lake env lean findings/repros/minif2f_mathd_numbertheory_582.lean
 ```
 
-*(See the dedicated **[miniF2F tracker](minif2f.md)** for all 6 `yangky11/miniF2F-lean4` findings checked against HEAD `5746b7d6`—including [`aime_1988_p3`](repros/minif2f_aime_1988_p3.lean)—all 10 `miniF2F-v2s` findings, and all 14 cross-fork differences.)*
+The [miniF2F tracker](minif2f.md) lists all 14 cross-fork differences separately from the 17 single-statement findings.
 
 ---
 
 ## Upstream Reporting Tracker
 
-Per-benchmark tracking pages record what has been reported upstream, maintainer responses, merged fixes, and retests as LeanDiff evolves.
+The tracker links preserve the dates and findings of the original reports.
 
-| Benchmark | Tracker page | Records | Reported upstream | Confirmed / fixed |
-| :--- | :--- | ---: | :--- | :--- |
-| miniF2F (`yangky11` & `v2s`) | [`minif2f.md`](minif2f.md) | 30 (6 + 10 single; 14 cross-fork) | [PR #35](https://github.com/yangky11/miniF2F-lean4/pull/35) (`aime_1988_p3`, opened 2026-12-11) | 2 fixed in [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33); 2 pending in [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34); 10/10 `v2s` in [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) |
-| DeepSeek-ProverBench | [`deepseek_proverbench.md`](deepseek_proverbench.md) | 31 (16 affected + 15 env/axiom) | [HF Discussion #3](https://huggingface.co/datasets/deepseek-ai/DeepSeek-ProverBench/discussions/3) (`column_full_rank` on `p10_{1,2,3}`, opened 2026-12-11) | — |
-| Lean Workbook Plus / Prove2Me | [`catalog.jsonl#L1-L183`](catalog.jsonl#L1-L183) | 183 (3 vacuous with proofs) | [Prove2Me Issue #1](https://github.com/wamlat/prove2me-errors/issues/1) (`#26685`, opened 2026-12-11) | 12 exact-statement matches in [`prove2me-errors`](https://github.com/wamlat/prove2me-errors/blob/main/audit-data.json) |
-| FormalRx-Test (`corrected_statement`) | [`formalrx.md`](formalrx.md) | 19 (3 vacuous + 16 falsified) | [HF Discussion #2](https://huggingface.co/datasets/LARK-Lab/FormalRx-Test/discussions/2) (19 entries, opened 2026-12-11) | — |
-
----
-
-## Full Catalog (`catalog.jsonl`)
-
-[`catalog.jsonl`](catalog.jsonl) stores one JSON object per finding (**340** total) without redistributing third-party benchmark statements:
-
-| Kind / Corpus | Records | Breakdown & Notes |
-| :--- | ---: | :--- |
-| **Single-statement audit (6 external corpora)** | **294** | **274** `FALSIFIED`, **20** `VACUOUS` across 3,851 LeanDiff-checked items (**292** on the 3,769 jointly checked subset reported in Paper Table 8; the 2 extra are NuminaMath `autoformalizer` refutations where `atp-checkers` hit infra errors) |
-| — Lean Workbook Plus (`sample1000, seed=42`) | 183 | 177 falsified, 6 vacuous (**3** vacuous with upstream proofs; **12** exact-statement matches attributed to [`wamlat/prove2me-errors`](https://github.com/wamlat/prove2me-errors/blob/main/audit-data.json)) |
-| — NuminaMath-LEAN (`sample1000, seed=42`) | 64 | 54 falsified, 10 vacuous (**8** vacuous with upstream proofs; 62 on jointly checked subset) |
-| — DeepSeek-ProverBench (full 325) | 31 | 30 falsified, 1 vacuous (**16** affected statements + **13** `lean_4_36_missing_include` + **2** `upstream_global_axiom`; see [`deepseek_proverbench.md`](deepseek_proverbench.md)) |
-| — miniF2F-v2s (`905eca84`) | 10 | 9 falsified, 1 vacuous (all **10/10** confirmed in [`ibrahimmian36/minif2f-v2-audit`](https://github.com/ibrahimmian36/minif2f-v2-audit); see [`minif2f.md`](minif2f.md)) |
-| — miniF2F (`6306b5f`) | 6 | 4 falsified, 2 vacuous (2 fixed in [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33), 2 pending in [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34), 1 in Anchor, 1 unfixed on HEAD; see [`minif2f.md`](minif2f.md)) |
-| — PutnamBench (`5fb50bbc`, answers inlined) | 0 | 0 findings within 120 s budget |
-| **Cross-fork Diff (`miniF2F 6306b5f` ↔ `v2s`)** | **14** | Certified premise or conclusion differences across 484 checked pairs (**4** where both versions are proved true), tagged `version_difference` (see [`minif2f.md`](minif2f.md)) |
-| **Reference audit (`ProofNet` / `ProofNet#`)** | **32** | 24 ProofNet + 8 ProofNet# refutations across 24 exercises (all **32/32** marked false in [`marcusm117/ProofNet-Verified`](https://github.com/marcusm117/ProofNet-Verified)) |
-
-Each record includes `kind`, `corpus`, `source_id`, `frozen_input_sha256` (with `left_source` / `right_source` on cross-fork entries), `problem_id`, `verdict`, `leandiff_evidence`, `detected_in`, `upstream_status` (`unknown` where prior upstream reporting history was not audited), `reported_date`, `upstream_report_url`, `maintainer_response_url`, `fix_commit`, `retest_status`, `external_audit_url` (plus `external_audit_detail` for the 12 Prove2Me matches), and `repro_file`. Full corpus provenance and raw/input SHA-256 checksums are recorded in [`sources.json`](sources.json).
+| Benchmark | Report | Scope |
+| --- | --- | --- |
+| [miniF2F](minif2f.md) | [PR #35](https://github.com/yangky11/miniF2F-lean4/pull/35) and [v2s issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) | `aime_1988_p3` and the ten previously cataloged v2s cases |
+| [DeepSeek-ProverBench](deepseek_proverbench.md) | [Discussion #3](https://huggingface.co/datasets/deepseek-ai/DeepSeek-ProverBench/discussions/3) | Three statements using `column_full_rank` |
+| [Lean Workbook Plus](lean_workbook_plus.md) | [Prove2Me issue #1](https://github.com/wamlat/prove2me-errors/issues/1) | `lean_workbook_plus_26685` |
+| [FormalRx-Test](formalrx.md) | [Discussion #2](https://huggingface.co/datasets/LARK-Lab/FormalRx-Test/discussions/2) | Separate audit of 19 corrected statements |

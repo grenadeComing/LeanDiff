@@ -1,8 +1,9 @@
 # DeepSeek-ProverBench Audit Tracker
 
 - **Upstream dataset:** [`deepseek-ai/DeepSeek-ProverBench`](https://huggingface.co/datasets/deepseek-ai/DeepSeek-ProverBench/tree/3b9f067088e5e005fab91434ddc05a903e0a6252) (`proverbench.jsonl`, commit `3b9f067088e5e005fab91434ddc05a903e0a6252`, SHA-256 `37974883...`)
-- **Engine & environment:** LeanDiff [`v2.0`](https://github.com/grenadeComing/LeanDiff/releases/tag/v2.0) (`cbaed0c`), Lean `v4.36.0` / Mathlib `v4.36.0` (120 s per-statement cap: **302 / 325** compiled and checked, 23 compile errors, 0 timeouts)
-- **Catalog slice:** [`catalog.jsonl#L248-L278`](catalog.jsonl#L248-L278) (**31** kernel-checked records: **16** affected statements, **13** Lean ≥4.11 `include` compatibility notes, **2** closed goals paired with global `axiom` declarations)
+- **Audit.** LeanDiff [v3.0](https://github.com/grenadeComing/LeanDiff/tree/c7a5f05b6685c003edee1b7b15a9c6baff518b8d) and Mathlib 4.36.0. LeanDiff completed 302 of 325 statements within 120 seconds per statement. Both tools completed 301.
+- **[31 findings](catalog.jsonl#L455-L485).** LeanDiff refuted 30 statements and showed that one had contradictory assumptions. All 31 also appeared in the [v2.0 audit](archive/v2.0/catalog.jsonl#L248-L278).
+- **Interpretation.** Of the 31, 13 involve hypotheses lost during the Lean 4.36 port and two involve global axioms. The other 16 include the three `column_full_rank` cases. The upstream reporting history below comes from the earlier audit.
 
 ---
 

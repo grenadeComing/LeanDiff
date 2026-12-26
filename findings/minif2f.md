@@ -3,14 +3,14 @@
 - **Upstream repositories:**
   - `yangky11/miniF2F-lean4`: audited at [`6306b5f`](https://github.com/yangky11/miniF2F-lean4/tree/6306b5f); cross-checked below against HEAD [`5746b7d6`](https://github.com/yangky11/miniF2F-lean4/tree/5746b7d6) (2026-12-11)
   - `roozbeh-mohit/miniF2F_v2`: `miniF2F-v2s` at [`905eca84`](https://github.com/roozbeh-mohit/miniF2F_v2/blob/905eca84f37cf38a49ec54f0f03e7bf99b510168/datasets/miniF2F_v2s.jsonl)
-- **Engine & environment:** LeanDiff [`v2.0`](https://github.com/grenadeComing/LeanDiff/releases/tag/v2.0) (`cbaed0c`), Lean `v4.36.0` / Mathlib `v4.36.0`
-- **Catalog slice:** [`catalog.jsonl#L279-L308`](catalog.jsonl#L279-L308) (**30** records: **6** `yangky11` single-statement findings, **10** `miniF2F-v2s` single-statement findings, and **14** cross-fork component differences)
+- **v3.0 findings.** LeanDiff on Lean and Mathlib 4.36.0 flagged [11 statements in v2s](catalog.jsonl#L438-L448) and [six at `6306b5f`](catalog.jsonl#L449-L454). The newly flagged case is [`mathd_numbertheory_200`](repros/minif2f_v2s_mathd_numbertheory_200.lean).
+- **Earlier comparison.** The [14 cross-fork differences](archive/v2.0/catalog.jsonl#L295-L308) belong to a separate v2.0 comparison. The single-statement counts above exclude them.
 
 ---
 
 ## Upstream Reporting Tracker
 
-We track each item separately and attribute prior fixes, pending community PRs, and independent audits explicitly.
+The status entries below reflect the December 2026 audit. The links identify community fixes and independent reviews.
 
 | Target repo | Item / group | Upstream status | Reference |
 | :--- | :--- | :--- | :--- |
@@ -18,18 +18,19 @@ We track each item separately and attribute prior fixes, pending community PRs, 
 | `yangky11/miniF2F-lean4` | `mathd_algebra_289` (`ℕ` subtraction vacuity → `ℤ`) | `known_in_external_audit` (still on `5746b7d6`; documented by Anchor, revised in `miniF2F-v2s`) | [`jonwashburn/anchor`](https://github.com/jonwashburn/anchor) |
 | `yangky11/miniF2F-lean4` | `algebra_ineq_nto1onlt2m1on`, `amc12a_2020_p10` (2) | `fixed_by_others_in_upstream_pr` (merged 2026-03-25) | [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33) (`5746b7d6`) |
 | `yangky11/miniF2F-lean4` | `mathd_algebra_208`, `mathd_algebra_275` (2) | `pending_external_pr` (opened 2026-12-05) | [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34) |
-| `roozbeh-mohit/miniF2F_v2` | All 10 `miniF2F-v2s` single-statement findings | `confirmed_in_external_manual_audit` (community audit + open PR) | [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) · [PR #4](https://github.com/roozbeh-mohit/miniF2F_v2/pull/4) · [`minif2f-v2-audit`](https://github.com/ibrahimmian36/minif2f-v2-audit) |
+| `roozbeh-mohit/miniF2F_v2` | The 10 `miniF2F-v2s` findings in the v2.0 catalog | `confirmed_in_external_manual_audit` (community audit + open PR) | [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) · [PR #4](https://github.com/roozbeh-mohit/miniF2F_v2/pull/4) · [`minif2f-v2-audit`](https://github.com/ibrahimmian36/minif2f-v2-audit) |
 
 ---
 
+<a id="yangky11"></a>
 ## 1. `yangky11/miniF2F-lean4` Single-Statement Findings (6)
 
-Audited at commit `6306b5f` (486 / 488 checked), with status checked against HEAD `5746b7d6` (2026-12-11):
+At `6306b5f`, LeanDiff checked 486 of 488 statements. Both tools checked 472. Upstream status was checked against `5746b7d6` on December 11, 2026.
 
-| Problem ID (upstream file) | Verdict | LeanDiff evidence | Current HEAD (`5746b7d6`) status | Reference |
+| Problem ID (upstream file) | Verdict | LeanDiff evidence | Status at `5746b7d6` | Reference |
 | :--- | :--- | :--- | :--- | :--- |
 | [`aime_1988_p3`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Valid/aime_1988_p3.lean) | `FALSIFIED` | `x := (1 : ℝ)` | **PR opened (2026-12-11)** (`0 < x` admits `x = 1`, giving `0 = 27`; `miniF2F-v2s` uses `1 < x`) | [PR #35](https://github.com/yangky11/miniF2F-lean4/pull/35) · [repro](repros/minif2f_aime_1988_p3.lean) |
-| [`mathd_algebra_289`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_289.lean) | `VACUOUS` | `env_forward_saturate` | **Unfixed on HEAD** (`ℕ` truncated subtraction makes premises unsatisfiable; `miniF2F-v2s` uses `ℤ`) | [`jonwashburn/anchor`](https://github.com/jonwashburn/anchor) |
+| [`mathd_algebra_289`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_289.lean) | `VACUOUS` | `env_forward_saturate` | **Unfixed at `5746b7d6`** (`ℕ` truncated subtraction makes premises unsatisfiable; `miniF2F-v2s` uses `ℤ`) | [`jonwashburn/anchor`](https://github.com/jonwashburn/anchor) |
 | [`mathd_algebra_208`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_208.lean) | `FALSIFIED` | kernel-checked proof of `¬S` (closed proposition) | Pending external PR (`1/3 = 0` in `ℕ`) | [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34) |
 | [`mathd_algebra_275`](https://github.com/yangky11/miniF2F-lean4/blob/5746b7d6/MiniF2F/Test/mathd_algebra_275.lean) | `VACUOUS` | `norm_num` | Pending external PR (`1/4 = 0` in `ℕ`) | [PR #34](https://github.com/yangky11/miniF2F-lean4/pull/34) |
 | [`algebra_ineq_nto1onlt2m1on`](https://github.com/yangky11/miniF2F-lean4/blob/6306b5f/MiniF2F/Test/algebra_ineq_nto1onlt2m1on.lean) | `FALSIFIED` | `n := 1` | **Fixed upstream** (merged 2026-03-25) | [PR #33](https://github.com/yangky11/miniF2F-lean4/pull/33) |
@@ -37,9 +38,14 @@ Audited at commit `6306b5f` (486 / 488 checked), with status checked against HEA
 
 ---
 
-## 2. `miniF2F-v2s` Single-Statement Findings (10)
+<a id="v2s"></a>
+## 2. `miniF2F-v2s` single-statement findings (11)
 
-Audited at [`905eca84`](https://github.com/roozbeh-mohit/miniF2F_v2/blob/905eca84f37cf38a49ec54f0f03e7bf99b510168/datasets/miniF2F_v2s.jsonl) (484 / 488 checked). All **10 / 10** findings appear in the independent manual audit [`ibrahimmian36/minif2f-v2-audit`](https://github.com/ibrahimmian36/minif2f-v2-audit) and [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) (with `mathd_algebra_275` also in [PR #4](https://github.com/roozbeh-mohit/miniF2F_v2/pull/4)):
+At [`905eca84`](https://github.com/roozbeh-mohit/miniF2F_v2/blob/905eca84f37cf38a49ec54f0f03e7bf99b510168/datasets/miniF2F_v2s.jsonl), LeanDiff checked 484 of 488 statements. Both tools checked 471.
+
+In `mathd_numbertheory_200`, the constant zero function satisfies periodicity with period zero and both required equalities at `x = 0`, but the conclusion requires `x = 7`. [Run the counterexample in Lean](repros/minif2f_v2s_mathd_numbertheory_200.lean).
+
+The [independent audit](https://github.com/ibrahimmian36/minif2f-v2-audit) and [Issue #2](https://github.com/roozbeh-mohit/miniF2F_v2/issues/2) cover the ten previously cataloged cases. Their status does not extend to the new finding.
 
 | Problem ID | Split (`v2s`) | Verdict | LeanDiff evidence |
 | :--- | :--- | :--- | :--- |
@@ -50,13 +56,14 @@ Audited at [`905eca84`](https://github.com/roozbeh-mohit/miniF2F_v2/blob/905eca8
 | `numbertheory_notequiv2i2jasqbsqdiv8` | `valid` | `FALSIFIED` | `a := (0 : ℤ), b := (0 : ℤ)` |
 | `aime_1988_p4` | `test` | `FALSIFIED` | `S := ∅, a := 0` |
 | `imo_2006_p3` | `test` | `FALSIFIED` | `a := (0 : ℝ), b := (0 : ℝ), c := (0 : ℝ), S := (Set.univ : Set ℝ)` |
+| [`mathd_numbertheory_200`](repros/minif2f_v2s_mathd_numbertheory_200.lean) | `test` | `FALSIFIED` | `x := 0, p := 0, f := (fun _ : ℕ => (0 : ℝ))` |
 | `mathd_algebra_393` | `test` | `FALSIFIED` | `refuted by norm_num (⊢ ¬S)` |
 | `mathd_algebra_437` | `test` | `FALSIFIED` | `n := (-1 : ℤ)` |
 | `mathd_numbertheory_780` | `test` | `FALSIFIED` | `refuted by aesop (⊢ ¬S)` |
 
 ---
 
-## 3. Cross-Fork Component Differences (`6306b5f` ↔ `miniF2F-v2s`, 14 Pairs)
+## 3. Archived v2.0 cross-fork component differences (`6306b5f` ↔ `miniF2F-v2s`, 14 Pairs)
 
 Certified across 484 completed pairs (`S₁` = `yangky11/miniF2F-lean4 @ 6306b5f`, `S₂` = `miniF2F-v2s @ 905eca84`). All 14 entries are categorized as **`version_difference`** rather than bugs: some reflect intentional revisions (`aime_1988_p3`, `mathd_numbertheory_582`), while others highlight domain or structural changes between forks.
 

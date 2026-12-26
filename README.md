@@ -115,18 +115,18 @@ LeanDiff refuted **454 statements**. Another **31** were *vacuously true* becaus
 
 | Benchmark | Checked | False | Vacuously true | Flagged | Rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Lean Workbook Plus | 950 | 181 | 6 | **187** | 19.7% |
-| DeepSeek-ProverBench | 301 | 30 | 1 | **31** | 10.3% |
-| NuminaMath-LEAN | 929 | 56 | 10 | **66** | 7.1% |
-| FormalMATH | 5,212 | 173 | 11 | **184** | 3.5% |
-| miniF2F-v2s | 471 | 10 | 1 | **11** | 2.3% |
-| miniF2F (`6306b5f`) | 472 | 4 | 2 | **6** | 1.3% |
+| [Lean Workbook Plus](findings/lean_workbook_plus.md) | 950 | 181 | 6 | **187** | 19.7% |
+| [DeepSeek-ProverBench](findings/deepseek_proverbench.md) | 301 | 30 | 1 | **31** | 10.3% |
+| [NuminaMath-LEAN](findings/numinamath_lean.md) | 929 | 56 | 10 | **66** | 7.1% |
+| [FormalMATH](findings/formalmath.md) | 5,212 | 173 | 11 | **184** | 3.5% |
+| [miniF2F-v2s](findings/minif2f.md#v2s) | 471 | 10 | 1 | **11** | 2.3% |
+| [miniF2F (`6306b5f`)](findings/minif2f.md#yangky11) | 472 | 4 | 2 | **6** | 1.3% |
 | PutnamBench | 639 | 0 | 0 | **0** | 0.0% |
 | **Total** | **8,974** | **454** | **31** | **485** | **5.4%** |
 
-Of the [31 DeepSeek-ProverBench findings](findings/deepseek_proverbench.md), 13 reflect hypotheses dropped in the Lean 4.36 port and two involve upstream global axioms.
+Of the 31 DeepSeek-ProverBench findings, 13 reflect hypotheses dropped in the Lean 4.36 port and two involve upstream global axioms.
 
-See [`findings/`](findings/) for individual cases, runnable Lean examples and upstream reports from the v2.0 audit.
+Browse [all 485 findings](findings/) by problem ID, inspect the witnesses and [run selected examples in Lean](findings/repros/).
 
 For older experiments, see the [v2.0 benchmark index](benchmarks/README.md) and the [previous README](https://github.com/grenadeComing/LeanDiff/blob/v2.0/README.md).
 
