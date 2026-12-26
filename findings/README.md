@@ -1,5 +1,7 @@
 # Verified Findings Across Published Lean 4 Benchmarks
 
+> This catalog covers the v2.0 audit. See [v3.0 findings by benchmark](../README.md#findings-by-benchmark) for the latest counts across seven benchmarks.
+
 This directory collects LeanDiff's kernel-checked findings across published Lean 4 benchmarks—including false statements, vacuous theorems shipped with upstream proofs, and cross-fork version differences—so maintainers and readers can inspect individual problem IDs and reproduce key cases directly in Lean `v4.36.0`.
 
 - **Aggregate counts & paper tables:** see [`benchmarks/README.md`](../benchmarks/README.md) (Paper Tables 8–9 and Appendix C).

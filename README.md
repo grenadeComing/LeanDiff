@@ -97,7 +97,7 @@ See the [v3.0 guide](docs/V3_DOMAIN.md) for certificate scope and external proof
 
 | Evaluation | Result |
 | --- | --- |
-| Individual statements | Across seven benchmarks, LeanDiff identified 485 of 8,974 jointly checked statements as false or having contradictory assumptions. Archived `atp-checkers` runs flagged 126. |
+| [Individual statements](#findings-by-benchmark) | Across seven benchmarks, LeanDiff flagged **485 of 8,974** jointly checked statements as false or having contradictory assumptions. Archived `atp-checkers` runs flagged 126. |
 | Counterexample search | On 8,705 statements, extending the search beyond numbers and truth values to objects such as sets, functions and finite groups increased certified refutations from 467 to 651 (+39.4%). |
 | ProofNetVerif | Among 530 pairs with empty combined reports from BEq+, SemantEq and `atp-checkers`, LeanDiff returned findings for 203 pairs, an unsolved exact residual for another 91, and a sufficient-only residual for 22 more. A finding can concern just one statement. |
 | Solving residuals | On 1,490 comparisons, three language-model configurations used 8.0–15.3% fewer tokens in total on exact residuals than on the same component comparisons before simplification. |
@@ -108,6 +108,25 @@ See the [v3.0 guide](docs/V3_DOMAIN.md) for certificate scope and external proof
 **Reusing findings.** In a separate follow-up on 320 selected pairs, Claude Haiku 5.5 checked only the remaining statement or reverse implication. We combined its proofs with v3.0 certificates in Lean. Compared with direct equivalence checking, reuse increased the number of pairs proved equivalent or inequivalent **from 129 to 169** and cut token use by **20.3%**. The release ZIP predates this experiment.
 
 Token counts measure model use. Symbolic search and Lean verification take additional time.
+
+### Findings by benchmark
+
+LeanDiff refuted **454 statements**. Another **31** were *vacuously true* because their assumptions cannot all hold. Each row covers only statements that both LeanDiff and `atp-checkers` checked.
+
+| Benchmark | Checked | False | Vacuously true | Flagged | Rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lean Workbook Plus | 950 | 181 | 6 | **187** | 19.7% |
+| DeepSeek-ProverBench | 301 | 30 | 1 | **31** | 10.3% |
+| NuminaMath-LEAN | 929 | 56 | 10 | **66** | 7.1% |
+| FormalMATH | 5,212 | 173 | 11 | **184** | 3.5% |
+| miniF2F-v2s | 471 | 10 | 1 | **11** | 2.3% |
+| miniF2F (`6306b5f`) | 472 | 4 | 2 | **6** | 1.3% |
+| PutnamBench | 639 | 0 | 0 | **0** | 0.0% |
+| **Total** | **8,974** | **454** | **31** | **485** | **5.4%** |
+
+Of the [31 DeepSeek-ProverBench findings](findings/deepseek_proverbench.md), 13 reflect hypotheses dropped in the Lean 4.36 port and two involve upstream global axioms.
+
+See [`findings/`](findings/) for individual cases, runnable Lean examples and upstream reports from the v2.0 audit.
 
 For older experiments, see the [v2.0 benchmark index](benchmarks/README.md) and the [previous README](https://github.com/grenadeComing/LeanDiff/blob/v2.0/README.md).
 
